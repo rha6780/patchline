@@ -82,6 +82,7 @@ func TestMatchAll(t *testing.T) {
 		{PURL: "pkg:rpm/redhat/bash@5.1.8-6.el9?distro=rhel-9.2&epoch=2"},
 		{PURL: "pkg:deb/debian/nodistro@1.0-1"},
 		{PURL: "pkg:maven/org.example/lib@2.0.0"},
+		{PURL: "pkg:apk/alpine/musl@1.2.4-r2?distro=3.18.0"}, // Trivy: no family in distro
 	}
 
 	// OS packages only by default.
@@ -115,6 +116,9 @@ func TestMatchAll(t *testing.T) {
 	if a := apk.PackageInfos[0].Packages[0]; a.Version != "1.36.1-r0" || a.Release != "" || a.SrcName != "busybox" {
 		t.Errorf("apk package = %+v", a)
 	}
+	if len(apk.PackageInfos[0].Packages) != 2 || apk.OS.Name != "3.18.0" {
+		t.Errorf("alpine blob = %+v, want busybox and musl in 3.18.0", apk)
+	}
 	if r := rpm.PackageInfos[0].Packages[0]; rpm.OS.Name != "9.2" || r.Epoch != 2 || r.Version != "5.1.8" || r.Release != "6.el9" {
 		t.Errorf("rpm package = %+v (%+v)", r, rpm.OS)
 	}
@@ -131,7 +135,7 @@ func TestMatchAll(t *testing.T) {
 	// the lowest one above the installed version.
 	fs.blobs = map[string]blobInfo{}
 	e.All = true
-	m, err = e.MatchAll(context.Background(), comps[4:])
+	m, err = e.MatchAll(context.Background(), comps[4:5])
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -263,11 +263,16 @@ func (e *Engine) call(ctx context.Context, method string, in, out any) error {
 }
 
 // osOf reads the OS release from the distro qualifier ("debian-11.6",
-// "alpine-3.18.4", "ubuntu-22.04", "redhat-8.9").
+// "alpine-3.18.4", "ubuntu-22.04", "redhat-8.9"). Without a family in it,
+// as Trivy writes Alpine ("pkg:apk/alpine/musl@1.2.5-r9?distro=3.21.3"),
+// the namespace is the family.
 func osOf(p purl.PURL) (osInfo, bool) {
 	d := p.Qualifiers["distro"]
 	family, name, ok := strings.Cut(d, "-")
-	if !ok || family == "" || name == "" {
+	if !ok {
+		family, name = p.Namespace, d
+	}
+	if family == "" || name == "" {
 		return osInfo{}, false
 	}
 	family = strings.ToLower(family)
