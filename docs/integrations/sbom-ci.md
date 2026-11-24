@@ -43,6 +43,21 @@ curl -sSf -X POST "$PATCHLINE_URL/ingest/sbom?project=storefront-api&version=mai
 
 `PATCHLINE_TOKEN` is an [API token](../access-control.md#api-tokens) with `sbom.upload`, one per pipeline (or the shared `PATCHLINE_WEBHOOK_TOKEN`). The project version is created by its first upload.
 
+## From your machine
+
+To try Patchline with a project on your machine, without CI, [`scripts/upload-sbom.sh`](../../scripts/upload-sbom.sh) generates the SBOM, attaches the commit and uploads it in one step: it runs Trivy (installed, or through Docker), adds the commit when the project has a `.git` folder, and sends the result to Patchline.
+
+```sh
+export PATCHLINE_URL=http://localhost:8080 PATCHLINE_TOKEN=<webhook token>
+scripts/upload-sbom.sh ~/src/my-app                      # a folder
+scripts/upload-sbom.sh -p my-app -v prod my-app.zip      # or a .zip / .tar.gz / .tgz / .tar
+scripts/upload-sbom.sh -v prod -i nginx:1.31.9-alpine    # or a container image
+```
+
+The project name defaults to the folder or archive name, the version to `main`. The project is mounted read-only; an archive is unpacked into a temporary folder, after its entry names are checked, and removed afterwards. Patchline itself only accepts SBOMs, not source archives. Run `scripts/upload-sbom.sh -h` for every option.
+
+With `-i`, the script scans an image instead: the local one if Docker has it, otherwise the one in the registry (`TRIVY_USERNAME` and `TRIVY_PASSWORD` for a private one). The project name defaults to the image name with `-image` (`nginx-image`), so an image does not replace the SBOM of the application with the same name. The `org.opencontainers.image.revision` label, when the image has one, becomes the commit. Patchline matches the OS packages in it against the advisories of the image's own distribution and release, not its tag. A tag can be rebuilt with other packages, so scan the image you actually deploy, preferably by digest (`-i ghcr.io/acme/api@sha256:...`).
+
 ## Gitea Actions (also GitHub Actions)
 
 ```yaml

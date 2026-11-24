@@ -43,6 +43,21 @@ curl -sSf -X POST "$PATCHLINE_URL/ingest/sbom?project=storefront-api&version=mai
 
 `PATCHLINE_TOKEN`은 `sbom.upload` 권한이 있는 [API 토큰](../access-control.ko.md#api-토큰)입니다. 파이프라인마다 하나씩 만드세요(공용 `PATCHLINE_WEBHOOK_TOKEN`도 됨). 프로젝트 버전은 첫 업로드 때 생깁니다.
 
+## 내 PC에서 올리기
+
+CI 없이 내 PC의 프로젝트로 Patchline을 써 보려면 [`scripts/upload-sbom.sh`](../../scripts/upload-sbom.sh)를 쓰세요. SBOM 생성, 커밋 추가, 업로드를 한 번에 합니다. Trivy를 실행하고(설치돼 있지 않으면 Docker로), 프로젝트에 `.git` 폴더가 있으면 커밋을 붙여 업로드합니다.
+
+```sh
+export PATCHLINE_URL=http://localhost:8080 PATCHLINE_TOKEN=<Webhook 토큰>
+scripts/upload-sbom.sh ~/src/my-app                      # 폴더
+scripts/upload-sbom.sh -p my-app -v prod my-app.zip      # 또는 .zip / .tar.gz / .tgz / .tar
+scripts/upload-sbom.sh -v prod -i nginx:1.31.9-alpine    # 또는 컨테이너 이미지
+```
+
+프로젝트 이름은 기본으로 폴더나 압축 파일 이름, 버전은 `main`입니다. 프로젝트는 읽기 전용으로 마운트하므로 아무것도 쓰지 않습니다. 압축 파일은 항목 경로를 검사한 뒤 임시 폴더에 풀고, 끝나면 지웁니다. Patchline 서버는 SBOM만 받고 소스 압축 파일은 받지 않습니다. 모든 옵션은 `scripts/upload-sbom.sh -h`로 확인하세요.
+
+`-i`를 주면 이미지를 스캔합니다. Docker에 있는 이미지를 먼저 쓰고, 없으면 레지스트리에서 가져옵니다(비공개 이미지는 `TRIVY_USERNAME`, `TRIVY_PASSWORD`). 프로젝트 이름은 기본으로 이미지 이름에 `-image`를 붙인 것(`nginx-image`)입니다. 이름이 같은 애플리케이션 SBOM을 이미지가 덮어쓰지 않게 하기 위해서입니다. 이미지에 `org.opencontainers.image.revision` 레이블이 있으면 커밋으로 붙입니다. 이미지 안의 OS 패키지는 태그가 아니라 그 이미지의 배포판·릴리스 권고와 비교합니다. 같은 태그도 다시 빌드되면 패키지가 바뀌므로, 실제로 배포하는 이미지를 가능하면 digest로 스캔하세요(`-i ghcr.io/acme/api@sha256:...`).
+
 ## Gitea Actions(GitHub Actions도 동일)
 
 ```yaml
