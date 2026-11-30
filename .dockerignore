@@ -7,3 +7,5 @@ deploy/self-hosted/config
 docs
 *.db*
 .env*
+frontend/node_modules
+internal/web/static/react

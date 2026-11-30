@@ -109,7 +109,7 @@ func New(o Options) http.Handler {
 }
 
 // contentSecurityPolicy fits the UI: server-rendered pages, one stylesheet,
-// no scripts, forms that post to Patchline only, and no framing (the
+// forms that post to Patchline only, and no framing (the
 // approve buttons must not be clickable from another site).
 const contentSecurityPolicy = "default-src 'none'; style-src 'self'; img-src 'self' data:; " +
 	"form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -117,7 +117,11 @@ const contentSecurityPolicy = "default-src 'none'; style-src 'self'; img-src 'se
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		policy := contentSecurityPolicy
+		if r.URL.Path == "/findings" {
+			policy += "; script-src 'self'"
+		}
+		h.Set("Content-Security-Policy", policy)
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")

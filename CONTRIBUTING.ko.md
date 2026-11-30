@@ -21,6 +21,13 @@ make build && ./bin/patchline    # :8080, 별도 설정 없이 실행
 make test
 ```
 
+로컬 바이너리에 React 기반 Findings 목록을 포함하려면 Node.js 22와 Yarn Classic으로 아래 명령을 실행한 뒤 `make build`를 실행하세요. Docker와 CI에서는 에셋을 자동으로 빌드합니다.
+
+```sh
+yarn --cwd frontend install --frozen-lockfile
+yarn --cwd frontend build
+```
+
 전체 흐름은 [Compose 데모](deploy/compose/README.md)(`make demo-up && make demo-seed`)로 확인할 수 있습니다. `PROFILE=dependency-track`과 `make demo-seed-dt`로 Dependency-Track을 추가합니다.
 
 | 명령 | |

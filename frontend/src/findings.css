@@ -1,0 +1,15 @@
+.findings-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.findings-query {
+  grid-column: 1 / -1;
+}
+
+.findings-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-md);
+}

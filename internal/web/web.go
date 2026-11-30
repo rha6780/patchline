@@ -1,10 +1,10 @@
 // Package web serves Patchline's UI: an overview, per-service environment
 // comparison, finding timelines and integration health.
 //
-// Pages are rendered on the server with html/template; there is no
-// JavaScript. With sign-in configured (package auth), people with the
-// right permissions also assign findings, request and approve risk
-// acceptances and due date extensions, and rotate webhook secrets.
+// Pages use html/template, with React enhancement for the findings list.
+// With sign-in configured (package auth), people with the right permissions
+// can assign findings, request and approve risk acceptances and due date
+// extensions, and rotate webhook secrets.
 // Without it the UI is read-only.
 package web
 
@@ -506,11 +506,21 @@ func (u *UI) findings(w http.ResponseWriter, r *http.Request) {
 		active = append(active, activeFilter{Label: label, Value: value, RemoveURL: findingsURL(rest)})
 	}
 
-	u.render(w, r, "findings", "ui.findings", map[string]any{
+	now := u.o.Now()
+	data := map[string]any{
 		"Findings": list, "Filter": f, "Severities": severities, "States": states, "Due": due,
-		"Now": store.FormatTime(u.o.Now()), "Presets": presets, "Active": active,
+		"Now": store.FormatTime(now), "Presets": presets, "Active": active,
 		"Services": services, "Environments": envs, "Branches": branches,
-	})
+	}
+	if _, err := fs.Stat(staticFS, findingsBundle); err == nil {
+		model, err := findingsReactData(l, q, list, services, envs, branches, presets, active, now)
+		if err != nil {
+			u.fail(w, err)
+			return
+		}
+		data["FindingsReact"] = string(model)
+	}
+	u.render(w, r, "findings", "ui.findings", data)
 }
 
 // ---- finding detail ---------------------------------------------------

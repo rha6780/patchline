@@ -1,5 +1,9 @@
 {{define "content"}}
 {{$L := .L}}
+{{if .FindingsReact}}
+<div id="findings-react" data-model="{{.FindingsReact}}" hidden></div>
+<div id="findings-fallback">
+{{end}}
 <div class="page-head">
   <h1>{{t $L "ui.findings"}} <span class="count-badge">{{len .Findings}}</span></h1>
 </div>
@@ -37,6 +41,7 @@
         <option value="week" {{if eq .Due "week"}}selected{{end}}>{{t $L "ui.filter.week"}}</option>
       </select></label>
   </div>
+  {{if .Filter.Assignee}}<input type="hidden" name="assignee" value="{{.Filter.Assignee}}">{{end}}
   {{if .Filter.Repository}}<input type="hidden" name="repository" value="{{.Filter.Repository}}">{{end}}
   <div class="filter-actions">
     <label class="toggle"><input type="checkbox" name="open" value="1" {{if .Filter.Open}}checked{{end}}><span>{{t $L "ui.filter.open_only"}}</span></label>
@@ -74,4 +79,5 @@
 </div>
 <p class="muted">{{if eq (len .Findings) 500}}{{t $L "ui.count_capped" (len .Findings)}}{{else}}{{t $L "ui.count" (len .Findings)}}{{end}}</p>
 {{else}}<p class="empty">{{t $L "ui.empty.findings"}}</p>{{end}}
+{{if .FindingsReact}}</div>{{end}}
 {{end}}

@@ -21,6 +21,13 @@ make build && ./bin/patchline    # :8080, no setup needed
 make test
 ```
 
+To include the React findings list in a local binary, run these commands with Node.js 22 and Yarn Classic before `make build`. Docker and CI build the assets automatically.
+
+```sh
+yarn --cwd frontend install --frozen-lockfile
+yarn --cwd frontend build
+```
+
 For an end-to-end run, use the [compose demo](deploy/compose/README.md) (`make demo-up && make demo-seed`; `PROFILE=dependency-track` and `make demo-seed-dt` add Dependency-Track).
 
 | Command | |

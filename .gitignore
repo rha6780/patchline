@@ -24,3 +24,6 @@ coverage.out
 .idea/
 .vscode/
 .DS_Store
+
+# React bundle built from frontend/ (yarn --cwd frontend build)
+/internal/web/static/react/
