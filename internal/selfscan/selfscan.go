@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rha6780/patchline/internal/inventory"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -26,6 +27,18 @@ import (
 
 // Project is the project name Patchline's own findings are filed under.
 const Project = "patchline"
+
+// Repository is where Patchline's source lives; Renovate pull requests
+// there are linked to its findings.
+const Repository = "rha6780/patchline"
+
+// Service is the inventory service Patchline adds for itself when the
+// inventory does not list the project: its findings then belong to a
+// registered service (with the default channel and internal exposure).
+func Service() inventory.Service {
+	return inventory.Service{Name: Project, Exposure: inventory.ExposureInternal,
+		Repositories: []inventory.Repository{{Repo: Repository, Projects: []string{Project}}}}
+}
 
 // Inbox stores the upload for the processor.
 type Inbox interface {

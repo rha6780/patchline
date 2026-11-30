@@ -111,7 +111,7 @@ Plugins are linked into the binary; a build can leave one out with a `no_<name>`
 
 ### Patchline's own vulnerabilities
 
-On every start, Patchline builds an SBOM of its own binary (the Go modules it was built from and the Go standard library) and matches it like any upload. Vulnerabilities in it become findings of the project `patchline` (environment `default`) and are notified like any other finding: to the `slack_channel` of the inventory service that lists `patchline` as a project, otherwise to `PATCHLINE_SLACK_DEFAULT_CHANNEL`, the webhook or stdout. Advisories published later are picked up when the OSV data changes, and upgrading Patchline resolves the findings that the new build fixes. A finding's fixed version is the module version a Patchline release needs to include.
+On every start, Patchline builds an SBOM of its own binary (the Go modules it was built from and the Go standard library) and matches it like any upload. Vulnerabilities in it become findings of the project `patchline` (environment `default`) and are notified like any other finding. Patchline adds itself to the inventory as the service `patchline` (repository `rha6780/patchline`, exposure `internal`, no owners), so its findings belong to a registered service and go to `PATCHLINE_SLACK_DEFAULT_CHANNEL`, the webhook or stdout. To set owners or a channel, list the project `patchline` under a service of your own; then nothing is added. Advisories published later are picked up when the OSV data changes, and upgrading Patchline resolves the findings that the new build fixes. A finding's fixed version is the module version a Patchline release needs to include.
 
 This needs `Go` in `PATCHLINE_OSV_ECOSYSTEMS`, which is the default. Set `PATCHLINE_SELF_SCAN=false` to turn it off.
 

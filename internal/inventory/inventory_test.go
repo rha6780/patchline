@@ -149,3 +149,30 @@ services:
 		t.Error("listed projects replace the default name")
 	}
 }
+
+func TestWithDefault(t *testing.T) {
+	self := Service{Name: "patchline", Repositories: []Repository{{Repo: "o/patchline", Projects: []string{"patchline"}}}}
+	inv, err := build([]Service{{Name: "shop", Repositories: []Repository{{Repo: "o/shop"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, added, err := inv.WithDefault(self)
+	if err != nil || !added {
+		t.Fatalf("added %v, %v", added, err)
+	}
+	if m, ok := got.LookupProject("patchline"); !ok || m.Service.Name != "patchline" || m.Service.Exposure != ExposureInternal {
+		t.Fatalf("lookup: %+v %v", m, ok)
+	}
+	if _, ok := inv.LookupProject("patchline"); ok {
+		t.Error("receiver changed")
+	}
+	// The operator's entry wins: by project, or by service name.
+	listed, _ := build([]Service{{Name: "platform", SlackChannel: "#plat", Repositories: []Repository{{Repo: "o/ops", Projects: []string{"patchline"}}}}})
+	if _, added, _ := listed.WithDefault(self); added {
+		t.Error("added over a listed project")
+	}
+	named, _ := build([]Service{{Name: "patchline"}})
+	if _, added, _ := named.WithDefault(self); added {
+		t.Error("added over a listed service")
+	}
+}

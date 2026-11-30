@@ -111,7 +111,7 @@ Patchline은 환경변수로 설정합니다. 서비스, 담당자, 채널은 [�
 
 ### Patchline 자체 취약점
 
-Patchline은 시작할 때마다 자신의 바이너리(빌드에 쓰인 Go 모듈과 Go 표준 라이브러리)로 SBOM을 만들어 업로드된 SBOM과 똑같이 대조합니다. 찾은 취약점은 프로젝트 `patchline`(환경 `default`)의 Finding이 되고, 다른 Finding과 같은 방식으로 알림이 갑니다. 인벤토리에 `patchline`을 프로젝트로 등록한 서비스가 있으면 그 서비스의 `slack_channel`로, 없으면 `PATCHLINE_SLACK_DEFAULT_CHANNEL`, Webhook, stdout으로 보냅니다. 나중에 공개된 권고는 OSV 데이터가 갱신될 때 다시 대조해 찾아내고, Patchline을 업그레이드하면 새 빌드에서 고쳐진 Finding은 해결됩니다. Finding의 수정 버전은 Patchline 릴리스에 포함돼야 할 모듈 버전입니다.
+Patchline은 시작할 때마다 자신의 바이너리(빌드에 쓰인 Go 모듈과 Go 표준 라이브러리)로 SBOM을 만들어 업로드된 SBOM과 똑같이 대조합니다. 찾은 취약점은 프로젝트 `patchline`(환경 `default`)의 Finding이 되고, 다른 Finding과 같은 방식으로 알림이 갑니다. Patchline은 자신을 인벤토리에 서비스 `patchline`(저장소 `rha6780/patchline`, 노출도 `internal`, 담당자 없음)으로 추가하므로, 이 Finding은 등록된 서비스에 속하고 `PATCHLINE_SLACK_DEFAULT_CHANNEL`, Webhook, stdout으로 보냅니다. 담당자나 채널을 정하려면 직접 만든 서비스 아래에 프로젝트 `patchline`을 등록하세요. 그러면 자동으로 추가하지 않습니다. 나중에 공개된 권고는 OSV 데이터가 갱신될 때 다시 대조해 찾아내고, Patchline을 업그레이드하면 새 빌드에서 고쳐진 Finding은 해결됩니다. Finding의 수정 버전은 Patchline 릴리스에 포함돼야 할 모듈 버전입니다.
 
 `PATCHLINE_OSV_ECOSYSTEMS`에 `Go`가 있어야 하며, 기본값에 포함돼 있습니다. 끄려면 `PATCHLINE_SELF_SCAN=false`로 설정하세요.
 

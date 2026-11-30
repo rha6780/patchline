@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -192,6 +193,28 @@ func (inv *Inventory) LookupProject(name string) (Match, bool) {
 func (inv *Inventory) Service(name string) (*Service, bool) {
 	s, ok := inv.byName[name]
 	return s, ok
+}
+
+// WithDefault returns the inventory with s added, unless a service of
+// that name or one of its projects is already listed (the operator's
+// entry wins). The receiver is not changed.
+func (inv *Inventory) WithDefault(s Service) (*Inventory, bool, error) {
+	if _, ok := inv.byName[s.Name]; ok {
+		return inv, false, nil
+	}
+	for _, r := range s.Repositories {
+		for _, proj := range r.ProjectNames() {
+			if _, ok := inv.byProject[proj]; ok {
+				return inv, false, nil
+			}
+		}
+	}
+	all := append(slices.Clone(inv.services), s)
+	out, err := build(all)
+	if err != nil {
+		return inv, false, err
+	}
+	return out, true, nil
 }
 
 // Services returns all services in definition order.

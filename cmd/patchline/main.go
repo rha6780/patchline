@@ -77,6 +77,16 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if cfg.SelfScan {
+		// Patchline is a service of its own unless the inventory lists it.
+		var added bool
+		if inv, added, err = inv.WithDefault(selfscan.Service()); err != nil {
+			return err
+		}
+		if added {
+			logger.Info("inventory: added the service patchline for Patchline itself (list the project patchline in the inventory to set owners or a channel)")
+		}
+	}
 	logger.Info("inventory loaded", "path", cfg.InventoryPath, "services", len(inv.Services()))
 	pol, err := policy.Load(cfg.PolicyPath)
 	if err != nil {
