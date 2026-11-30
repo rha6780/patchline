@@ -18,6 +18,7 @@
 !.env.example
 
 # Tooling
+node_modules/
 *_templ.txt
 coverage.out
 .idea/
