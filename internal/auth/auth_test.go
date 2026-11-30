@@ -231,6 +231,36 @@ groups:
 		t.Fatalf("unknown state: %d", resp.StatusCode)
 	}
 
+	// The callback must come from the browser that started the sign-in: a
+	// valid state and code sent to another browser (login CSRF) are refused
+	// and do not use up the sign-in.
+	starter := &http.Client{Jar: newJar(t), CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+		if req.URL.Path == "/auth/callback" {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}}
+	resp, err = starter.Get(srv.URL + "/auth/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	callback := resp.Header.Get("Location")
+	if !strings.Contains(callback, "/auth/callback?") {
+		t.Fatalf("no callback redirect: %d %s", resp.StatusCode, callback)
+	}
+	victim := &http.Client{Jar: newJar(t), CheckRedirect: noRedirect.CheckRedirect}
+	resp, _ = victim.Get(callback)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest || hasCookie(victim.Jar, srv.URL, cookieSession) {
+		t.Fatalf("callback in another browser: %d", resp.StatusCode)
+	}
+	resp, _ = (&http.Client{Jar: starter.Jar, CheckRedirect: noRedirect.CheckRedirect}).Get(callback)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || !hasCookie(starter.Jar, srv.URL, cookieSession) {
+		t.Fatalf("callback in the starting browser: %d", resp.StatusCode)
+	}
+
 	// Sign out ends the session.
 	resp, _ = client.PostForm(srv.URL+"/auth/logout", url.Values{"csrf": {csrf}})
 	resp.Body.Close()
@@ -377,4 +407,24 @@ func TestExamplePolicy(t *testing.T) {
 	if s := p.For("x", "", []string{"developers"}); !s.Has(ExceptionsRequest) || s.Has(ExceptionsApprove) {
 		t.Errorf("developers = %v", s.List())
 	}
+}
+
+func newJar(t *testing.T) http.CookieJar {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return jar
+}
+
+// hasCookie reports whether jar holds a cookie named name for base.
+func hasCookie(jar http.CookieJar, base, name string) bool {
+	u, _ := url.Parse(base)
+	for _, c := range jar.Cookies(u) {
+		if c.Name == name && c.Value != "" {
+			return true
+		}
+	}
+	return false
 }

@@ -89,7 +89,12 @@ type Authenticator struct {
 
 const (
 	cookieSession = "patchline_session"
-	loginTTL      = 10 * time.Minute
+	// cookieLogin binds a sign-in to the browser that started it: it holds
+	// the state, and the callback must come with it (RFC 6749 §10.12).
+	// Otherwise someone could finish their own sign-in in a victim's
+	// browser by sending them the callback URL (login CSRF).
+	cookieLogin = "patchline_login"
+	loginTTL    = 10 * time.Minute
 )
 
 // New returns an Authenticator; with OIDC it reads the provider's
@@ -364,7 +369,18 @@ func (a *Authenticator) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not start sign-in", http.StatusInternalServerError)
 		return
 	}
+	// Lax, so the provider's redirect back (a top-level GET) carries it.
+	http.SetCookie(w, &http.Cookie{
+		Name: cookieLogin, Value: state, Path: "/auth/callback", HttpOnly: true, Secure: a.secureRequest(r),
+		SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL.Seconds()),
+	})
 	http.Redirect(w, r, a.oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusFound)
+}
+
+// clearLoginCookie ends the browser's pending sign-in.
+func (a *Authenticator) clearLoginCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: cookieLogin, Value: "", Path: "/auth/callback", HttpOnly: true,
+		Secure: a.secureRequest(r), SameSite: http.SameSiteLaxMode, MaxAge: -1})
 }
 
 func (a *Authenticator) callback(w http.ResponseWriter, r *http.Request) {
@@ -375,6 +391,15 @@ func (a *Authenticator) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sign-in failed: "+e, http.StatusUnauthorized)
 		return
 	}
+	// The state must be the one this browser started; checked before it is
+	// taken, so a request from elsewhere cannot use up someone's sign-in.
+	c, err := r.Cookie(cookieLogin)
+	if err != nil || q.Get("state") == "" || subtle.ConstantTimeCompare([]byte(c.Value), []byte(q.Get("state"))) != 1 {
+		a.logger.Warn("oidc callback without this browser's sign-in state: refused")
+		http.Error(w, "sign-in was not started in this browser: start again", http.StatusBadRequest)
+		return
+	}
+	a.clearLoginCookie(w, r)
 	st, err := a.store.TakeAuthState(ctx, q.Get("state"))
 	if err != nil {
 		http.Error(w, "sign-in expired or was already used: start again", http.StatusBadRequest)
