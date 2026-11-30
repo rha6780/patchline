@@ -153,7 +153,7 @@ Each phase is one or more commits, keeps every existing test passing, and can sh
 | A finding reported by two Dependency-Track projects | Today each upsert overwrites the `dt_*` ids, so an analysis change in the other project matches nothing and is dropped (an existing bug that phase 1 fixes). With one ref per project, a decision is written to every Dependency-Track ref of the finding; it is approved only when all writes succeed |
 | Downgrade after phase 1 | The `dt_*` columns are still written until phase 4, so the previous binary keeps working; goose `down` drops the table |
 | Generic webhook route changes authentication | `Receiver.Accept` gets the same secrets as today; the webhook tests run against both the old and the new route before the old handler is deleted |
-| More indirection | Ports are only added where a second implementation exists or is planned: Advisories (OSV, Dependency-Track), Reporter (Dependency-Track, Patchline). Linker and DecisionWriter start with one implementation each but remove the most `if inDT` branches |
+| More indirection | Ports are only added where a second implementation exists or is planned: Advisories (OSV, Dependency-Track), Reporter (Dependency-Track, Gitea, Patchline). Git hosts report fix pull requests as `Outcome.PullRequests` (matching them to findings stays in intake), and CISA KEV is an `ExploitCatalog` read by the SLA job. Linker and DecisionWriter start with one implementation each but remove the most `if inDT` branches |
 
 ## Open questions
 

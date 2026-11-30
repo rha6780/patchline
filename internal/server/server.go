@@ -2,9 +2,7 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -19,7 +17,6 @@ import (
 	"github.com/rha6780/patchline/internal/impact"
 	"github.com/rha6780/patchline/internal/inventory"
 	"github.com/rha6780/patchline/internal/source"
-	"github.com/rha6780/patchline/internal/source/gitea"
 )
 
 // MaxWebhookBody bounds a webhook payload. BOM notifications embed the
@@ -78,8 +75,7 @@ type Options struct {
 //
 //	GET  /healthz                      liveness: the process is up
 //	GET  /readyz                       readiness: the database answers
-//	POST /webhooks/{name}              a tool's webhook (dependency-track, ...)
-//	POST /webhooks/gitea               Gitea / Forgejo / GitHub pull_request webhook
+//	POST /webhooks/{name}              a plugin's webhook (dependency-track, gitea, ...)
 //	POST /ingest/sbom                  SBOM upload for Patchline's own detection
 //	     /api/v1/...                   the JSON API (package api)
 func New(o Options) http.Handler {
@@ -101,7 +97,6 @@ func New(o Options) http.Handler {
 	mux.HandleFunc("GET /readyz", h.readyz)
 	if o.Inbox != nil {
 		mux.HandleFunc("POST /webhooks/{name}", h.sourceWebhook)
-		mux.HandleFunc("POST /webhooks/gitea", h.giteaWebhook)
 		mux.HandleFunc("POST /ingest/sbom", h.ingestSBOM)
 	}
 	api.Register(mux, api.Options{Findings: o.Findings, Inventory: o.Inventory, Impact: o.Impact,
@@ -169,7 +164,7 @@ func (h *handler) sourceWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such webhook")
 		return
 	}
-	token, _, err := h.secrets(r)
+	token, signing, err := h.secrets(r)
 	if err != nil {
 		h.o.Logger.Error("load webhook secrets", "err", err)
 		writeError(w, http.StatusInternalServerError, "could not load webhook settings")
@@ -179,8 +174,12 @@ func (h *handler) sourceWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	event, key, err := recv.Accept(r, body, source.Secrets{WebhookToken: token})
+	event, key, err := recv.Accept(r, body, source.Secrets{WebhookToken: token, SigningSecret: signing})
 	switch {
+	case errors.Is(err, source.ErrIgnore):
+		// Pings and events the tool's receiver does not handle.
+		writeJSON(w, http.StatusAccepted, map[string]any{"ignored": true, "event": event})
+		return
 	case errors.Is(err, source.ErrUnauthorized):
 		writeError(w, http.StatusUnauthorized, err.Error())
 		return
@@ -213,55 +212,6 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 		return nil, false
 	}
 	return body, true
-}
-
-func (h *handler) giteaWebhook(w http.ResponseWriter, r *http.Request) {
-	body, ok := readBody(w, r)
-	if !ok {
-		return
-	}
-	token, secret, err := h.secrets(r)
-	if err != nil {
-		h.o.Logger.Error("load webhook secrets", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not load webhook settings")
-		return
-	}
-	if secret != "" {
-		if !gitea.VerifySignature(r.Header, body, secret) {
-			writeError(w, http.StatusUnauthorized, "invalid or missing webhook signature")
-			return
-		}
-	} else if !h.authorized(r, token) {
-		writeError(w, http.StatusUnauthorized, "invalid or missing webhook token")
-		return
-	}
-
-	event := gitea.EventType(r.Header)
-	if event != gitea.EventPullRequest {
-		// Ping and other events are acknowledged and dropped.
-		writeJSON(w, http.StatusAccepted, map[string]any{"ignored": true, "event": event})
-		return
-	}
-	if _, err := gitea.ParsePullRequestEvent(body); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-
-	key := gitea.DeliveryID(r.Header)
-	if key == "" {
-		sum := sha256.Sum256(body)
-		key = hex.EncodeToString(sum[:])
-	}
-	id, inserted, err := h.o.Inbox.InsertInbox(r.Context(), "gitea", event, key, body)
-	if err != nil {
-		h.o.Logger.Error("store webhook", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not store delivery")
-		return
-	}
-	if inserted {
-		h.o.OnInbox()
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"inbox_id": id, "duplicate": !inserted})
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {

@@ -78,7 +78,7 @@ Patchline은 환경변수로 설정합니다. 서비스, 담당자, 채널은 [�
 | `PATCHLINE_TRIVY_URL` | `http://localhost:4954` | OSV와 함께 쓰는 자체 탐지의 두 번째 엔진인 Trivy 서버. OS 패키지(deb, rpm, apk) 대조. 기본값은 `trivy server`가 기본으로 듣는 주소이고, `off`(또는 빈 값)면 Trivy를 끕니다. 서버가 응답할 때까지 OS 패키지가 있는 업로드는 재시도합니다 |
 | `PATCHLINE_TRIVY_TOKEN` | — | Trivy 서버의 `--token` |
 | `PATCHLINE_TRIVY_SCOPE` | `os` | `all`이면 언어 패키지도 Trivy로 보냄(OSV 결과와 합쳐짐) |
-| `PATCHLINE_PLUGINS` | 설정된 것 | 켤 연동, 쉼표로 구분(`dependencytrack`, `slack`, `webhook`). `none`이면 모두 끔. [플러그인](#플러그인) 참고 |
+| `PATCHLINE_PLUGINS` | 설정된 것 | 켤 연동, 쉼표로 구분(`dependencytrack`, `gitea`, `kev`, `slack`, `webhook`). `none`이면 모두 끔. [플러그인](#플러그인) 참고 |
 | `PATCHLINE_SELF_SCAN` | `true` | Patchline 자체 빌드(Go 모듈, Go 표준 라이브러리)의 취약점 점검. [Patchline 자체 취약점](#patchline-자체-취약점) 참고. `false`면 끔 |
 | `PATCHLINE_PUBLIC_URL` | — | 사용자가 접속하는 Patchline 주소. OIDC를 쓰면 필수(Redirect URI `/auth/callback`). `https://`면 세션 쿠키에 Secure가 붙음 |
 | `PATCHLINE_LOCAL_ADMIN` | `true` | 내장 `admin` 계정(로그에 출력되는 일회용 비밀번호로 시작, 비밀번호 변경 강제). `false`로 하려면 OIDC 필요 |
@@ -100,10 +100,12 @@ Patchline은 환경변수로 설정합니다. 서비스, 담당자, 채널은 [�
 | 플러그인 | 추가되는 기능 | 이 설정이 있으면 켜짐 |
 |---|---|---|
 | `dependencytrack` | `/webhooks/dependency-track`, API로 Finding 조회, 결정 되쓰기, 링크 | `PATCHLINE_DT_URL`, `PATCHLINE_DT_API_KEY` 또는 `PATCHLINE_DT_UI_URL` |
+| `gitea` | `/webhooks/gitea`: Gitea / Forgejo / GitHub PR을 Finding에 연결([Git 웹훅](integrations/git-webhooks.ko.md)) | 항상(웹훅 토큰으로 대체) |
+| `kev` | 정책의 KEV 상향에 쓰는 CISA KEV 카탈로그([KEV와 EPSS](integrations/kev-epss.ko.md)) | `PATCHLINE_KEV_URL`(기본값은 CISA 피드, `off`면 끔) |
 | `slack` | Slack 메시지 | `PATCHLINE_SLACK_BOT_TOKEN` |
 | `webhook` | 외부 Webhook 알림 | `PATCHLINE_NOTIFY_WEBHOOK_URL` |
 
-`PATCHLINE_PLUGINS`가 없으면 이전처럼 자기 설정이 있는 플러그인이 켜집니다. 지정하면 목록에 있는 플러그인만 켜지고, 필수 설정이 빠진 플러그인이 목록에 있으면 시작하지 않습니다. 켜진 플러그인과 빌드에 포함된 플러그인은 시작 로그와 **설정** 화면에 나옵니다. 꺼진 플러그인은 아무것도 추가하지 않습니다. 예를 들어 `dependencytrack`이 없으면 `/webhooks/dependency-track`은 404를 반환합니다.
+`PATCHLINE_PLUGINS`가 없으면 이전처럼 자기 설정이 있는 플러그인이 켜집니다. 지정하면 목록에 있는 플러그인만 켜지고, 필수 설정이 빠진 플러그인이 목록에 있으면 시작하지 않습니다. 켜진 플러그인과 빌드에 포함된 플러그인은 시작 로그와 **설정** 화면에 나옵니다. 꺼진 플러그인은 아무것도 추가하지 않습니다. 예를 들어 `dependencytrack`이 없으면 `/webhooks/dependency-track`은 404를 반환합니다. `gitea`와 `kev`는 기본으로 켜져 있으므로, `PATCHLINE_PLUGINS`를 지정할 때 PR 추적과 KEV 상향을 유지하려면 둘도 목록에 넣어야 합니다.
 
 플러그인은 바이너리에 함께 빌드되며, `no_<이름>` 태그로 뺄 수 있습니다(예: `go build -tags no_dependencytrack ./cmd/patchline`). 새 연동은 자기 패키지에서 `plugin.Register`로 등록하고(`internal/plugin` 참고) [소스 포트](design/source-ports.ko.md)나 알림 싱크를 구현합니다.
 

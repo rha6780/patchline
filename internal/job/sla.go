@@ -4,7 +4,6 @@ package job
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -13,7 +12,7 @@ import (
 	"github.com/rha6780/patchline/internal/finding"
 	"github.com/rha6780/patchline/internal/inventory"
 	"github.com/rha6780/patchline/internal/policy"
-	"github.com/rha6780/patchline/internal/source/kev"
+	"github.com/rha6780/patchline/internal/source"
 	"github.com/rha6780/patchline/internal/store"
 )
 
@@ -29,17 +28,17 @@ type SLAStore interface {
 }
 
 // SLA evaluates the policy for open findings, keeps due dates current and
-// records reminders. It also refreshes the CISA KEV catalog.
+// records reminders. It also refreshes the known-exploited catalog
+// (CISA KEV, a plugin).
 type SLA struct {
 	Store     SLAStore
 	Policy    policy.Policy
 	Inventory *inventory.Inventory
 	Logger    *slog.Logger
 
-	// KEVURL is the KEV feed; empty disables KEV.
-	KEVURL     string
+	// KEV is the known-exploited catalog; nil disables KEV.
+	KEV        source.ExploitCatalog
 	KEVRefresh time.Duration // default 24h
-	HTTP       *http.Client
 
 	// OnChange is called after events were recorded (to wake the notifier).
 	OnChange func()
@@ -105,7 +104,7 @@ func (j *SLA) Run(ctx context.Context) {
 // reminders.
 func (j *SLA) RunOnce(ctx context.Context) error {
 	j.init()
-	if j.KEVURL != "" {
+	if j.KEV != nil {
 		if err := j.refreshKEV(ctx); err != nil {
 			// Keep going with the catalog we have.
 			j.Logger.Warn("kev refresh failed", "err", err)
@@ -238,17 +237,13 @@ func (j *SLA) refreshKEV(ctx context.Context) error {
 	if t, err := time.Parse(store.TimeLayout, last); err == nil && j.Now().Sub(t) < j.KEVRefresh {
 		return nil
 	}
-	c, err := kev.Fetch(ctx, j.KEVURL, j.HTTP)
+	entries, version, err := j.KEV.Fetch(ctx)
 	if err != nil {
 		return err
 	}
-	entries := make([]store.KEVEntry, 0, len(c.Vulnerabilities))
-	for _, v := range c.Vulnerabilities {
-		entries = append(entries, store.KEVEntry{CVEID: v.CVEID, DateAdded: v.DateAdded, DueDate: v.DueDate, Ransomware: v.Ransomware})
-	}
-	if err := j.Store.ReplaceKEV(ctx, entries, c.Version); err != nil {
+	if err := j.Store.ReplaceKEV(ctx, entries, version); err != nil {
 		return err
 	}
-	j.Logger.Info("kev catalog refreshed", "version", c.Version, "entries", len(entries))
+	j.Logger.Info("kev catalog refreshed", "catalog", j.KEV.Name(), "version", version, "entries", len(entries))
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/rha6780/patchline/internal/source/gitea"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -132,7 +133,7 @@ func TestDependencyTrackWebhook(t *testing.T) {
 
 func TestGiteaWebhook(t *testing.T) {
 	st := newStore(t)
-	h := New(Options{DB: st, Inbox: st, Sources: dtSources, Findings: st, GiteaSecret: "hook-secret", Logger: quiet})
+	h := New(Options{DB: st, Inbox: st, Sources: source.NewRegistry(gitea.Adapter{}), Findings: st, GiteaSecret: "hook-secret", Logger: quiet})
 	body, err := os.ReadFile(filepath.Join("..", "source", "gitea", "testdata", "renovate_opened.json"))
 	if err != nil {
 		t.Fatal(err)

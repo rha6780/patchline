@@ -171,8 +171,6 @@ var errUnknownSource = errors.New("unknown inbox source")
 
 func (p *Processor) handle(ctx context.Context, it store.InboxItem) (note string, err error) {
 	switch it.Source {
-	case SourceGitea:
-		return p.handleGitea(ctx, it)
 	case SourcePatchline:
 		return p.handlePatchline(ctx, it)
 	}
@@ -224,6 +222,13 @@ func (p *Processor) apply(ctx context.Context, it store.InboxItem, out source.Ou
 		}
 		changed += n
 	}
+	for _, pr := range out.PullRequests {
+		n, err := p.applyPullRequest(ctx, pr)
+		if err != nil {
+			return "", err
+		}
+		changed += n
+	}
 	for _, l := range out.Later {
 		if _, _, err := p.Store.InsertInboxAt(ctx, it.Source, l.EventType, l.DedupKey, l.Payload, l.At); err != nil {
 			return "", err
@@ -238,6 +243,9 @@ func (p *Processor) apply(ctx context.Context, it store.InboxItem, out source.Ou
 	}
 	if out.Note == "" && len(out.StateChanges) > 0 && changed == 0 {
 		return "no matching finding changed", nil
+	}
+	if out.Note == "" && len(out.PullRequests) > 0 && changed == 0 {
+		return "no matching findings", nil
 	}
 	return out.Note, nil
 }

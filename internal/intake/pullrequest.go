@@ -5,89 +5,69 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/rha6780/patchline/internal/source/gitea"
+	"github.com/rha6780/patchline/internal/source"
 	"github.com/rha6780/patchline/internal/store"
 )
 
-// SourceGitea is the inbox source name for Gitea / Forgejo / GitHub webhooks.
-const SourceGitea = "gitea"
-
-func (p *Processor) handleGitea(ctx context.Context, it store.InboxItem) (string, error) {
-	if it.EventType != gitea.EventPullRequest {
-		return "ignored: event " + it.EventType, nil
-	}
-	ev, err := gitea.ParsePullRequestEvent(it.Payload)
-	if err != nil {
-		return "", err
-	}
-	outcome := ev.Outcome()
-	if outcome == gitea.OutcomeIgnore {
-		return "ignored: action " + ev.Action, nil
-	}
-	pr := ev.PullRequest
-	repo := ev.Repository.FullName
-
+// applyPullRequest links a reported pull request to the open findings it
+// fixes (on open, and also on merge in case the opening was never seen)
+// and closes the links on merge or close. It returns how many findings
+// changed.
+func (p *Processor) applyPullRequest(ctx context.Context, pr source.PullRequest) (int, error) {
 	changed := 0
-	// Link on open, and also on merge in case the opening was never seen.
-	if outcome == gitea.OutcomeOpen || outcome == gitea.OutcomeMerged {
-		n, err := p.linkPullRequest(ctx, repo, pr)
+	if pr.State == source.PullRequestOpen || pr.State == source.PullRequestMerged {
+		n, err := p.linkPullRequest(ctx, pr)
 		if err != nil {
-			return "", err
+			return changed, err
 		}
 		changed += n
 	}
-	if outcome == gitea.OutcomeMerged || outcome == gitea.OutcomeClosed {
-		ids, err := p.Store.ClosePullRequest(ctx, repo, pr.Number, outcome == gitea.OutcomeMerged, pr.MergeCommitSHA)
+	if pr.State == source.PullRequestMerged || pr.State == source.PullRequestClosed {
+		ids, err := p.Store.ClosePullRequest(ctx, pr.Repository, pr.Number, pr.State == source.PullRequestMerged, pr.MergeCommitSHA)
 		if err != nil {
-			return "", err
+			return changed, err
 		}
 		changed += len(ids)
 	}
-
-	p.Logger.Info("pull request processed", "id", it.ID, "repository", repo, "number", pr.Number,
-		"outcome", outcome, "findings_changed", changed)
-	if changed == 0 {
-		return "no matching findings", nil
-	}
-	p.OnChange()
-	return "", nil
+	p.Logger.Info("pull request processed", "repository", pr.Repository, "number", pr.Number,
+		"outcome", pr.State, "findings_changed", changed)
+	return changed, nil
 }
 
 // linkPullRequest links the pull request to the open findings whose
 // component it updates. Findings are matched in the repository's
 // environment named after the base branch (and "default").
-func (p *Processor) linkPullRequest(ctx context.Context, repo string, pr gitea.PullRequest) (int, error) {
-	updates := gitea.RenovateUpdates(pr)
-	if len(updates) == 0 {
+func (p *Processor) linkPullRequest(ctx context.Context, pr source.PullRequest) (int, error) {
+	if len(pr.Updates) == 0 {
 		return 0, nil
 	}
 	envs := []string{DefaultEnvironment}
-	if pr.Base.Ref != "" {
-		envs = append(envs, pr.Base.Ref)
+	if pr.BaseRef != "" {
+		envs = append(envs, pr.BaseRef)
 	}
-	findings, err := p.Store.OpenFindingsInRepository(ctx, repo, envs)
+	findings, err := p.Store.OpenFindingsInRepository(ctx, pr.Repository, envs)
 	if err != nil {
 		return 0, err
 	}
 
 	changed := 0
 	for _, f := range findings {
-		for _, u := range updates {
+		for _, u := range pr.Updates {
 			if !packageMatches(f, u.Package) {
 				continue
 			}
 			verdict, detail := p.judge(ctx, f, u.To)
 			ok, err := p.Store.LinkPullRequest(ctx, store.PullRequestLink{
-				FindingID: f.ID, Repository: repo, Number: pr.Number, URL: pr.HTMLURL, Title: pr.Title,
+				FindingID: f.ID, Repository: pr.Repository, Number: pr.Number, URL: pr.URL, Title: pr.Title,
 				Package: u.Package, FromVersion: u.From, ToVersion: u.To,
-				Verdict: verdict, VerdictDetail: detail, HeadSHA: pr.Head.SHA,
+				Verdict: verdict, VerdictDetail: detail, HeadSHA: pr.HeadSHA,
 			})
 			if err != nil {
 				return changed, err
 			}
 			if ok {
 				changed++
-				p.Logger.Info("pull request linked", "finding", f.ID, "repository", repo, "number", pr.Number,
+				p.Logger.Info("pull request linked", "finding", f.ID, "repository", pr.Repository, "number", pr.Number,
 					"package", u.Package, "to", u.To, "verdict", verdict)
 			}
 			break
@@ -99,14 +79,20 @@ func (p *Processor) linkPullRequest(ctx context.Context, repo string, pr gitea.P
 // packageMatches compares a Renovate package name with the finding's
 // component (group/name or the purl's namespace/name).
 func packageMatches(f store.Finding, pkg string) bool {
-	want := gitea.NormalizePackage(pkg)
+	want := normalizePackage(pkg)
 	if want == "" {
 		return false
 	}
-	if gitea.NormalizePackage(f.ComponentName) == want {
+	if normalizePackage(f.ComponentName) == want {
 		return true
 	}
 	return purlName(f.ComponentRef) == want
+}
+
+// normalizePackage lowercases a package name and uses "/" as the group
+// separator, so Maven "group:artifact" matches "group/artifact".
+func normalizePackage(name string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), ":", "/")
 }
 
 // purlName returns "namespace/name" (or "name") of a purl, lowercased.

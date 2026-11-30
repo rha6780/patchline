@@ -82,7 +82,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	logger.Info("policy loaded", "path", cfg.PolicyPath, "sla", pol.Summary(), "kev", cfg.KEVURL != "")
+	logger.Info("policy loaded", "path", cfg.PolicyPath, "sla", pol.Summary())
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -125,7 +125,10 @@ func run() error {
 	}
 
 	notifier := notifiers(cfg, st, inv, sources, plugins.Sinks, logger)
-	sla := &job.SLA{Store: st, Policy: pol, Inventory: inv, Logger: logger, KEVURL: cfg.KEVURL, OnChange: notifier.Wake}
+	sla := &job.SLA{Store: st, Policy: pol, Inventory: inv, Logger: logger, OnChange: notifier.Wake}
+	if kevs := sources.ExploitCatalogs(); len(kevs) > 0 {
+		sla.KEV = kevs[0]
+	}
 	// New findings are posted once the policy has evaluated them, so the
 	// SLA job runs first and wakes the notifier.
 	proc.OnChange = func() { sla.Wake(); notifier.Wake() }
@@ -295,7 +298,7 @@ func runtimeSummary(cfg config.Config, g notify.Group, enabled []plugin.Plugin) 
 	names := plugin.Names(enabled)
 	return &web.Runtime{Sinks: g.Sinks(), NotifyLang: cfg.NotifyLang, SelfScan: cfg.SelfScan,
 		OSVEcosystems: cfg.OSVEcosystems, OSVRefresh: cfg.OSVRefresh, Trivy: hostOf(cfg.TrivyURL),
-		KEV: cfg.KEVURL != "", Plugins: names,
+		KEV: slices.Contains(names, "kev"), Plugins: names,
 		DependencyTrack: slices.Contains(names, "dependencytrack") && cfg.DependencyTrackEnabled()}
 }
 

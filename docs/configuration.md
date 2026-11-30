@@ -78,7 +78,7 @@ Every page has a footer with links to the integrations guide, this documentation
 | `PATCHLINE_TRIVY_URL` | `http://localhost:4954` | Trivy server, the second built-in detection engine next to OSV: OS packages (deb, rpm, apk). The default is where `trivy server` listens; `off` (or empty) turns Trivy off. Until a server answers, uploads with OS packages are retried |
 | `PATCHLINE_TRIVY_TOKEN` | — | The Trivy server's `--token` |
 | `PATCHLINE_TRIVY_SCOPE` | `os` | `all` also sends language packages (merged with the OSV matches) |
-| `PATCHLINE_PLUGINS` | configured ones | Integrations to turn on, comma-separated (`dependencytrack`, `slack`, `webhook`); `none` turns all off. See [Plugins](#plugins) |
+| `PATCHLINE_PLUGINS` | configured ones | Integrations to turn on, comma-separated (`dependencytrack`, `gitea`, `kev`, `slack`, `webhook`); `none` turns all off. See [Plugins](#plugins) |
 | `PATCHLINE_SELF_SCAN` | `true` | Check Patchline's own build (its Go modules and Go standard library) for vulnerabilities; see [Patchline's own vulnerabilities](#patchlines-own-vulnerabilities). `false` turns it off |
 | `PATCHLINE_PUBLIC_URL` | — | Where users reach Patchline; required with OIDC (redirect URI `/auth/callback`). `https://` makes the session cookie Secure |
 | `PATCHLINE_LOCAL_ADMIN` | `true` | Built-in `admin` account (starts with a one-time password printed in the log, password change forced). `false` needs OIDC |
@@ -100,10 +100,12 @@ Built-in detection is the core: SBOM uploads matched against the OSV mirror and 
 | Plugin | Adds | Configured when set |
 |---|---|---|
 | `dependencytrack` | `/webhooks/dependency-track`, findings from its API, decisions written back, links | `PATCHLINE_DT_URL`, `PATCHLINE_DT_API_KEY` or `PATCHLINE_DT_UI_URL` |
+| `gitea` | `/webhooks/gitea`: Gitea / Forgejo / GitHub pull requests linked to findings ([Git webhooks](integrations/git-webhooks.md)) | Always (it falls back to the webhook token) |
+| `kev` | CISA KEV catalog for the policy's KEV escalation ([KEV and EPSS](integrations/kev-epss.md)) | `PATCHLINE_KEV_URL`, which defaults to CISA's feed (`off` turns it off) |
 | `slack` | Slack messages | `PATCHLINE_SLACK_BOT_TOKEN` |
 | `webhook` | Outgoing webhook notifications | `PATCHLINE_NOTIFY_WEBHOOK_URL` |
 
-Without `PATCHLINE_PLUGINS`, a plugin is on when its own settings are set, as before. With it, exactly the listed plugins are on (and a listed plugin missing a required setting stops the start). The start log lists the plugins that are on and those in the build, as does **Settings**. A plugin that is off adds nothing: for example, `/webhooks/dependency-track` answers 404 without `dependencytrack`.
+Without `PATCHLINE_PLUGINS`, a plugin is on when its own settings are set, as before. With it, exactly the listed plugins are on (and a listed plugin missing a required setting stops the start). The start log lists the plugins that are on and those in the build, as does **Settings**. A plugin that is off adds nothing: for example, `/webhooks/dependency-track` answers 404 without `dependencytrack`. Since `gitea` and `kev` are on by default, a `PATCHLINE_PLUGINS` list must name them to keep pull request tracking and KEV escalation.
 
 Plugins are linked into the binary; a build can leave one out with a `no_<name>` tag, such as `go build -tags no_dependencytrack ./cmd/patchline`. A new integration registers itself with `plugin.Register` in its package (see `internal/plugin`) and implements the [source ports](design/source-ports.md) or a notification sink.
 

@@ -3,6 +3,7 @@ package intake
 import (
 	"context"
 	"errors"
+	"github.com/rha6780/patchline/internal/source/gitea"
 	"io"
 	"log/slog"
 	"os"
@@ -65,7 +66,7 @@ func setup(t *testing.T, dt dependencytrack.FindingsFetcher) (*Processor, *store
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	adapter := &dependencytrack.Adapter{Logger: quiet}
-	p := &Processor{Store: st, Inventory: inv, Logger: quiet, Sources: source.NewRegistry(adapter)}
+	p := &Processor{Store: st, Inventory: inv, Logger: quiet, Sources: source.NewRegistry(adapter, gitea.Adapter{})}
 	if dt != nil {
 		adapter.Client = dt
 	}

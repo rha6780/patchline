@@ -110,7 +110,7 @@ type Ref struct {
 | 두 Dependency-Track 프로젝트가 같은 Finding을 보고 | 지금은 upsert할 때마다 `dt_*`를 덮어써서, 다른 프로젝트의 분석 변경이 아무 Finding에도 맞지 않아 버려짐(기존 버그, 1단계에서 수정). 프로젝트마다 ref가 생기면 판정은 그 Finding의 모든 Dependency-Track ref에 기록하고, 모두 성공해야 승인 |
 | 1단계 이후 다운그레이드 | 4단계까지 `dt_*`에도 계속 쓰므로 이전 바이너리가 동작. goose `down`은 테이블을 삭제 |
 | 공통 Webhook 라우트로 인증이 바뀜 | `Receiver.Accept`가 지금과 같은 secret을 받음. 이전 핸들러를 지우기 전에 Webhook 테스트를 옛 라우트와 새 라우트 모두에 실행 |
-| 간접 계층 증가 | 두 번째 구현이 있거나 예정된 곳에만 포트를 둠: Advisories(OSV, Dependency-Track), Reporter(Dependency-Track, Patchline). Linker와 DecisionWriter는 구현이 하나씩이지만 `if inDT` 분기를 가장 많이 없앰 |
+| 간접 계층 증가 | 두 번째 구현이 있거나 예정된 곳에만 포트를 둠: Advisories(OSV, Dependency-Track), Reporter(Dependency-Track, Gitea, Patchline). Git 호스트는 수정 PR을 `Outcome.PullRequests`로 보고하고(Finding과 맞추는 일은 intake에 남음), CISA KEV는 SLA 작업이 읽는 `ExploitCatalog`입니다. Linker와 DecisionWriter는 구현이 하나씩이지만 `if inDT` 분기를 가장 많이 없앰 |
 
 ## 열린 질문
 

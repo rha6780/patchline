@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/rha6780/patchline/internal/store"
 )
 
 // DefaultURL is CISA's JSON feed.
@@ -59,4 +61,28 @@ func Fetch(ctx context.Context, url string, client *http.Client) (Catalog, error
 		c.Vulnerabilities[i].CVEID = strings.ToUpper(strings.TrimSpace(c.Vulnerabilities[i].CVEID))
 	}
 	return c, nil
+}
+
+// Feed is the catalog at URL, as a source.ExploitCatalog.
+type Feed struct {
+	URL  string
+	HTTP *http.Client
+}
+
+// Name is the plugin and catalog name.
+const Name = "kev"
+
+func (Feed) Name() string { return Name }
+
+// Fetch downloads the catalog.
+func (f Feed) Fetch(ctx context.Context) ([]store.KEVEntry, string, error) {
+	c, err := Fetch(ctx, f.URL, f.HTTP)
+	if err != nil {
+		return nil, "", err
+	}
+	entries := make([]store.KEVEntry, 0, len(c.Vulnerabilities))
+	for _, v := range c.Vulnerabilities {
+		entries = append(entries, store.KEVEntry{CVEID: v.CVEID, DateAdded: v.DateAdded, DueDate: v.DueDate, Ransomware: v.Ransomware})
+	}
+	return entries, c.Version, nil
 }

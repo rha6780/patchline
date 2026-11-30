@@ -2,6 +2,7 @@ package intake
 
 import (
 	"context"
+	"github.com/rha6780/patchline/internal/source/gitea"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,7 +40,7 @@ func enqueueGitea(t *testing.T, st *store.Store, fixture string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := st.InsertInbox(context.Background(), SourceGitea, "pull_request", fixture, body); err != nil {
+	if _, _, err := st.InsertInbox(context.Background(), gitea.Name, "pull_request", fixture, body); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -115,7 +116,7 @@ func TestOSVFindingPullRequestVerdict(t *testing.T) {
 		t.Fatal(err)
 	}
 	dt := &dependencytrack.Adapter{}
-	p.Sources = source.NewRegistry(osv.Advisories{DB: st}, dt)
+	p.Sources = source.NewRegistry(osv.Advisories{DB: st}, dt, gitea.Adapter{})
 	p.Matcher = &fakeMatcher{ready: true, vulns: map[string][]osv.Match{
 		log4j: {{ID: "GHSA-jfh8-c2jp-5v3q", Aliases: []string{"CVE-2021-44228"}, Severity: "critical"}}}}
 	upload(t, st, "u1", bomWith(log4j))

@@ -35,10 +35,17 @@ type Receiver interface {
 // ones rotated in the UI).
 type Secrets struct {
 	WebhookToken string
+	// SigningSecret is the HMAC secret set on Git hosts' webhooks
+	// (PATCHLINE_GITEA_WEBHOOK_SECRET). Empty: they send WebhookToken.
+	SigningSecret string
 }
 
 // ErrUnauthorized rejects a webhook without the right secret.
 var ErrUnauthorized = errors.New("invalid or missing webhook token")
+
+// ErrIgnore, from Accept, acknowledges a delivery without storing it
+// (a ping, or an event the receiver does not handle).
+var ErrIgnore = errors.New("ignored")
 
 // TokenMatches reports whether the request carries want as ?token= or
 // "Authorization: Bearer". An empty want accepts every request.
@@ -78,6 +85,9 @@ type Outcome struct {
 	// reports now: its other findings are resolved.
 	Snapshot     *Snapshot
 	StateChanges []StateChange
+	// PullRequests are fix pull requests opened, merged or closed; intake
+	// links them to the findings whose components they update.
+	PullRequests []PullRequest
 	Later        []Followup
 	// Note is stored on the inbox item ("ignored: ...", "skipped: ...").
 	Note string
@@ -108,6 +118,42 @@ type StateChange struct {
 	Ref      finding.Ref
 	To       finding.State
 	Evidence map[string]any
+}
+
+// PullRequest is a pull request as a Git host reports it.
+type PullRequest struct {
+	Repository string // owner/name
+	Number     int
+	URL, Title string
+	// BaseRef is the target branch, the environment its findings are in.
+	BaseRef        string
+	HeadSHA        string
+	MergeCommitSHA string
+	State          PullRequestState
+	// Updates are the package upgrades it makes (from a Renovate table).
+	Updates []PackageUpdate
+}
+
+// PullRequestState is what happened to a pull request.
+type PullRequestState string
+
+const (
+	PullRequestOpen   PullRequestState = "open"   // opened, reopened, updated
+	PullRequestMerged PullRequestState = "merged" // closed with merge
+	PullRequestClosed PullRequestState = "closed" // closed without merge
+)
+
+// PackageUpdate is one package a pull request upgrades.
+type PackageUpdate struct {
+	Package  string
+	From, To string
+}
+
+// ExploitCatalog lists the vulnerabilities known to be exploited (CISA
+// KEV); the remediation policy escalates findings in it.
+type ExploitCatalog interface {
+	Name() string
+	Fetch(ctx context.Context) (entries []store.KEVEntry, version string, err error)
 }
 
 // Followup is an inbox item of the same source to handle at At, such as
@@ -179,6 +225,7 @@ type Registry struct {
 	writers    map[string]DecisionWriter
 	linkers    map[string]Linker
 	advisories []Advisories
+	catalogs   []ExploitCatalog
 }
 
 // NewRegistry registers each adapter under every port it implements.
@@ -201,6 +248,9 @@ func NewRegistry(adapters ...any) *Registry {
 		}
 		if v, ok := a.(Advisories); ok {
 			r.advisories = append(r.advisories, v)
+		}
+		if v, ok := a.(ExploitCatalog); ok {
+			r.catalogs = append(r.catalogs, v)
 		}
 	}
 	return r
@@ -230,6 +280,14 @@ func (r *Registry) Advisories() []Advisories {
 		return nil
 	}
 	return r.advisories
+}
+
+// ExploitCatalogs returns the known-exploited catalogs.
+func (r *Registry) ExploitCatalogs() []ExploitCatalog {
+	if r == nil {
+		return nil
+	}
+	return r.catalogs
 }
 
 // DecisionWriter returns the writer of a ref's source.

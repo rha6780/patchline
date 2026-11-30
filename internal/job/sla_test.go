@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"github.com/rha6780/patchline/internal/source/kev"
 	"io"
 	"log/slog"
 	"net/http"
@@ -72,7 +73,7 @@ func TestSLAJob(t *testing.T) {
 
 	clock := start
 	changes := 0
-	j := &SLA{Store: st, Policy: policy.Default(), Inventory: inv, KEVURL: kevSrv.URL, KEVRefresh: time.Hour,
+	j := &SLA{Store: st, Policy: policy.Default(), Inventory: inv, KEV: kev.Feed{URL: kevSrv.URL}, KEVRefresh: time.Hour,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return clock },
 		OnChange: func() { changes++ }}
 
@@ -152,7 +153,7 @@ func TestKEVRefreshFailureKeepsWorking(t *testing.T) {
 	defer srv.Close()
 	id, _, _ := st.UpsertFinding(ctx, finding.Observation{Service: "batch", Registered: true, Environment: "main",
 		ComponentRef: "b", VulnID: "CVE-2024-1", Severity: finding.SeverityLow}, nil)
-	j := &SLA{Store: st, Policy: policy.Default(), Inventory: inv, KEVURL: srv.URL,
+	j := &SLA{Store: st, Policy: policy.Default(), Inventory: inv, KEV: kev.Feed{URL: srv.URL},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	if err := j.RunOnce(ctx); err != nil {
 		t.Fatal(err)
@@ -175,7 +176,7 @@ func TestSLAJobKeepsApprovedExtension(t *testing.T) {
 	id, _, _ := st.UpsertFinding(ctx, finding.Observation{Service: "batch", Registered: true, Environment: "main",
 		ComponentRef: "b", VulnID: "CVE-2024-9", Severity: finding.SeverityHigh}, nil)
 	clock := time.Now().UTC()
-	j := &SLA{Store: st, Policy: policy.Default(), Inventory: inv, KEVURL: kevSrv.URL, KEVRefresh: time.Nanosecond,
+	j := &SLA{Store: st, Policy: policy.Default(), Inventory: inv, KEV: kev.Feed{URL: kevSrv.URL}, KEVRefresh: time.Nanosecond,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return clock }}
 	if err := j.RunOnce(ctx); err != nil {
 		t.Fatal(err)
