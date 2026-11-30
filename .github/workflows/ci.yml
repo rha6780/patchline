@@ -22,9 +22,33 @@ jobs:
       - run: go test -race ./...
       - run: go build ./cmd/patchline
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # Same version as scripts/check.sh and the pre-commit hook.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # The Go hooks are the test and lint jobs; here only the file checks
+      # (whitespace, YAML, merge markers, large files).
+      - run: pip install pre-commit==4.2.0
+      - run: SKIP=gofmt,go-vet,golangci-lint,go-test pre-commit run --all-files --show-diff-on-failure
+
   docker:
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, lint]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

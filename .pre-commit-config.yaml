@@ -1,0 +1,47 @@
+# Go checks before each commit, the same as CI (.github/workflows/ci.yml).
+#
+#   pre-commit install        # once per clone
+#   pre-commit run --all-files
+#
+# The hooks run scripts/check.sh, which uses the local go / golangci-lint
+# or, without them, the same tools in Docker. They run only when Go files,
+# go.mod / go.sum or the lint configuration change.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: \.(md|golden)$|/testdata/
+      - id: end-of-file-fixer
+        exclude: /testdata/
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  - repo: local
+    hooks:
+      - id: gofmt
+        name: gofmt
+        entry: scripts/check.sh fmt
+        language: script
+        pass_filenames: false
+        files: \.go$
+      - id: go-vet
+        name: go vet
+        entry: scripts/check.sh vet
+        language: script
+        pass_filenames: false
+        files: (\.go|go\.mod|go\.sum)$
+      - id: golangci-lint
+        name: golangci-lint
+        entry: scripts/check.sh lint
+        language: script
+        pass_filenames: false
+        files: (\.go|go\.mod|go\.sum|\.golangci\.yml)$
+      - id: go-test
+        name: go test
+        entry: scripts/check.sh test
+        language: script
+        pass_filenames: false
+        files: (\.go|go\.mod|go\.sum)$|/testdata/

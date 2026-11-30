@@ -252,7 +252,7 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 func (a *Authenticator) principal(r *http.Request) (*Principal, error) {
 	c, err := r.Cookie(cookieSession)
 	if err != nil || c.Value == "" {
-		return nil, nil
+		return nil, nil //nolint:nilerr // no session cookie: an anonymous request
 	}
 	sess, err := a.store.GetSession(r.Context(), hashID(c.Value))
 	if errors.Is(err, sql.ErrNoRows) {

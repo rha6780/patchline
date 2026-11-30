@@ -2,7 +2,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMPOSE  = docker compose -f deploy/compose/docker-compose.yml
 SELF     = docker compose --project-directory deploy/self-hosted -f deploy/self-hosted/docker-compose.yml
 
-.PHONY: build run test vet fmt tidy docker demo-up demo-seed demo-seed-dt demo-down demo-logs up down logs
+.PHONY: build run test vet lint fmt tidy docker demo-up demo-seed demo-seed-dt demo-down demo-logs up down logs
 
 build:
 	go build -trimpath -ldflags "-X main.version=$(VERSION)" -o bin/patchline ./cmd/patchline
@@ -15,6 +15,10 @@ test:
 
 vet:
 	go vet ./...
+
+# golangci-lint (.golangci.yml); runs it in Docker when it is not installed.
+lint:
+	scripts/check.sh lint
 
 fmt:
 	gofmt -w .

@@ -29,9 +29,21 @@ For an end-to-end run, use the [compose demo](deploy/compose/README.md) (`make d
 | `make run` | Build and run |
 | `make test` | `go test ./...` |
 | `make vet` | `go vet ./...` |
+| `make lint` | `golangci-lint run` ([`.golangci.yml`](.golangci.yml); in Docker when it is not installed) |
 | `make fmt` | `gofmt -w .` |
 | `make docker` | Build the container image |
 | `make demo-up` / `demo-seed` / `demo-seed-dt` / `demo-down` / `demo-logs` | Compose demo |
+
+### Pre-commit hooks
+
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs gofmt, `go vet`, golangci-lint and `go test` before each commit (only when Go files change), plus whitespace and YAML checks. Install [pre-commit](https://pre-commit.com) and, once per clone:
+
+```sh
+pre-commit install
+pre-commit run --all-files   # check everything now
+```
+
+The Go hooks use your `go` and `golangci-lint`, or the same versions in Docker when they are not installed ([`scripts/check.sh`](scripts/check.sh)).
 
 ## Pull requests
 
@@ -42,6 +54,7 @@ For an end-to-end run, use the [compose demo](deploy/compose/README.md) (`make d
    ```sh
    gofmt -l .            # must print nothing
    go vet ./...
+   make lint
    go test -race ./...
    ```
 

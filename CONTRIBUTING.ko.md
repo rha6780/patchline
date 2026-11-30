@@ -29,9 +29,21 @@ make test
 | `make run` | 빌드 후 실행 |
 | `make test` | `go test ./...` |
 | `make vet` | `go vet ./...` |
+| `make lint` | `golangci-lint run`([`.golangci.yml`](.golangci.yml), 설치돼 있지 않으면 Docker로 실행) |
 | `make fmt` | `gofmt -w .` |
 | `make docker` | 컨테이너 이미지 빌드 |
 | `make demo-up` / `demo-seed` / `demo-seed-dt` / `demo-down` / `demo-logs` | Compose 데모 |
+
+### pre-commit 훅
+
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml)은 커밋할 때마다 gofmt, `go vet`, golangci-lint, `go test`(Go 파일이 바뀐 경우만)와 공백·YAML 검사를 실행합니다. [pre-commit](https://pre-commit.com)을 설치하고 클론마다 한 번 실행하세요.
+
+```sh
+pre-commit install
+pre-commit run --all-files   # 지금 전체 검사
+```
+
+Go 훅은 설치된 `go`와 `golangci-lint`를 쓰고, 없으면 같은 버전을 Docker로 실행합니다([`scripts/check.sh`](scripts/check.sh)).
 
 ## Pull Request
 
@@ -42,6 +54,7 @@ make test
    ```sh
    gofmt -l .            # 아무것도 출력되지 않아야 함
    go vet ./...
+   make lint
    go test -race ./...
    ```
 

@@ -26,7 +26,7 @@ func (Advisories) Name() string { return "osv" }
 func (a Advisories) Verdict(ctx context.Context, f store.Finding, _ []finding.Ref, to string) (string, string, error) {
 	p, err := purl.Parse(f.ComponentRef)
 	if err != nil {
-		return store.VerdictUnknown, "not a package URL", nil
+		return store.VerdictUnknown, "not a package URL", nil //nolint:nilerr // no ranges to judge: let the next source answer
 	}
 	eco, pkg := p.OSV()
 	if eco == "" {

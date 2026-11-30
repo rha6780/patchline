@@ -1,0 +1,29 @@
+# golangci-lint v2. Run with `make lint`; CI and pre-commit use the same
+# configuration.
+version: "2"
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose
+    - misspell
+    - nilerr
+    - unconvert
+  settings:
+    staticcheck:
+      checks:
+        - all
+        # Style suggestions, not bugs.
+        - -QF1001 # De Morgan's law
+        - -ST1000 # package comments
+        - -ST1003 # naming
+  exclusions:
+    presets:
+      # Unchecked Close, os.Remove... in defers.
+      - std-error-handling
+      - common-false-positives
+
+formatters:
+  enable:
+    - gofmt

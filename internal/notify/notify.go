@@ -209,7 +209,7 @@ func (n *Notifier) RunOnce(ctx context.Context) (pause time.Duration, err error)
 				return 0, mErr
 			}
 			if rl != nil {
-				return rl.RetryAfter, nil
+				return rl.RetryAfter, nil //nolint:nilerr // recorded as failed; wait as the sink asks
 			}
 		}
 	}

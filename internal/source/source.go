@@ -43,8 +43,8 @@ type Secrets struct {
 // ErrUnauthorized rejects a webhook without the right secret.
 var ErrUnauthorized = errors.New("invalid or missing webhook token")
 
-// ErrIgnore, from Accept, acknowledges a delivery without storing it
-// (a ping, or an event the receiver does not handle).
+// ErrIgnore is returned by Accept to acknowledge a delivery without
+// storing it (a ping, or an event the receiver does not handle).
 var ErrIgnore = errors.New("ignored")
 
 // TokenMatches reports whether the request carries want as ?token= or
