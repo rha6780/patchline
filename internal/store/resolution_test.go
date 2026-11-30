@@ -19,7 +19,7 @@ func TestResolveMissingAndReopen(t *testing.T) {
 	kept, _, _ := s.UpsertFinding(ctx, mk("pkg:npm/kept@1"), nil)
 	gone, _, _ := s.UpsertFinding(ctx, mk("pkg:npm/gone@1"), nil)
 	accepted, _, _ := s.UpsertFinding(ctx, mk("pkg:npm/accepted@1"), nil)
-	_, _ = s.ApplyState(ctx, DTKey{"p1", "c-pkg:npm/accepted@1", "v"}, finding.StateRiskAccepted, nil)
+	_, _ = s.ApplyStateByRef(ctx, dtRef("p1", "c-pkg:npm/accepted@1", "v"), finding.StateRiskAccepted, nil)
 	other := mk("pkg:npm/other@1")
 	other.DTProjectUUID = "p2"
 	otherID, _, _ := s.UpsertFinding(ctx, other, nil)

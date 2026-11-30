@@ -105,8 +105,9 @@
   <div><dt>{{t $L "ui.runtime.lang"}}</dt><dd><code>{{.NotifyLang}}</code> <span class="meta">PATCHLINE_NOTIFY_LANG</span></dd></div>
   <div><dt>{{t $L "ui.runtime.self_scan"}}</dt><dd>{{if .SelfScan}}{{t $L "ui.runtime.on"}}{{else}}<span class="tag warn">{{t $L "ui.runtime.off"}}</span>{{end}} <span class="meta">PATCHLINE_SELF_SCAN</span></dd></div>
   <div><dt>OSV</dt><dd>{{if .OSVEcosystems}}{{join .OSVEcosystems ", "}} · {{t $L "ui.runtime.every" (dur .OSVRefresh)}}{{else}}<span class="tag warn">{{t $L "ui.runtime.off"}}</span>{{end}} <span class="meta">PATCHLINE_OSV_ECOSYSTEMS, PATCHLINE_OSV_REFRESH</span></dd></div>
-  <div><dt>Trivy</dt><dd>{{if .Trivy}}<code>{{.Trivy}}</code>{{else}}<span class="muted">{{t $L "ui.runtime.off"}}</span>{{end}} <span class="meta">PATCHLINE_TRIVY_URL</span></dd></div>
+  <div><dt>Trivy</dt><dd>{{if .Trivy}}<code>{{.Trivy}}</code>{{else}}<span class="tag warn">{{t $L "ui.runtime.off"}}</span>{{end}} <span class="meta">PATCHLINE_TRIVY_URL</span></dd></div>
   <div><dt>CISA KEV</dt><dd>{{if .KEV}}{{t $L "ui.runtime.on"}}{{else}}<span class="muted">{{t $L "ui.runtime.off"}}</span>{{end}} <span class="meta">PATCHLINE_KEV_URL</span></dd></div>
+  <div><dt>{{t $L "ui.runtime.plugins"}}</dt><dd>{{if .Plugins}}{{join .Plugins ", "}}{{else}}<span class="muted">{{t $L "ui.runtime.none"}}</span>{{end}} <span class="meta">PATCHLINE_PLUGINS</span></dd></div>
   <div><dt>Dependency-Track</dt><dd>{{if .DependencyTrack}}{{t $L "ui.runtime.on"}}{{else}}<span class="muted">{{t $L "ui.runtime.off"}}</span>{{end}} <span class="meta">PATCHLINE_DT_URL</span></dd></div>
 </dl>
 {{end}}

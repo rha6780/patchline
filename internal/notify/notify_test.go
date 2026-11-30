@@ -107,7 +107,7 @@ func TestPostThenUpdateAndThread(t *testing.T) {
 	}
 
 	// Triage in Dependency-Track: update + thread reply.
-	_, _ = st.ApplyState(ctx, store.DTKey{ProjectUUID: "p-storefront", ComponentUUID: "c-pkg:npm/a@1", VulnerabilityUUID: "v"},
+	_, _ = st.ApplyStateByRef(ctx, dtRef("p-storefront", "c-pkg:npm/a@1", "v"),
 		finding.StateInProgress, map[string]any{"analysis_state": "IN_TRIAGE"})
 	_, _ = n.RunOnce(ctx)
 	want := "update C-#sf in_progress|reply State: 🆕 New → 🛠️ In progress (Dependency-Track analysis: IN_TRIAGE)"
@@ -126,7 +126,7 @@ func TestSkips(t *testing.T) {
 	upsert(t, st, obs("unknown", false, "pkg:npm/u@1", finding.SeverityHigh))
 	// Closed before it was ever posted: skipped.
 	upsert(t, st, obs("storefront", true, "pkg:npm/x@1", finding.SeverityHigh))
-	_, _ = st.ApplyState(ctx, store.DTKey{ProjectUUID: "p-storefront", ComponentUUID: "c-pkg:npm/x@1", VulnerabilityUUID: "v"},
+	_, _ = st.ApplyStateByRef(ctx, dtRef("p-storefront", "c-pkg:npm/x@1", "v"),
 		finding.StateNotAffected, nil)
 
 	_, _ = n.RunOnce(ctx)
@@ -176,9 +176,9 @@ func TestPartialThreadFailureKeepsProgress(t *testing.T) {
 	upsert(t, st, o)
 	_, _ = n.RunOnce(ctx)
 
-	key := store.DTKey{ProjectUUID: o.DTProjectUUID, ComponentUUID: o.DTComponentUUID, VulnerabilityUUID: "v"}
-	_, _ = st.ApplyState(ctx, key, finding.StateInProgress, nil)
-	_, _ = st.ApplyState(ctx, key, finding.StateNotAffected, nil)
+	key := dtRef(o.DTProjectUUID, o.DTComponentUUID, "v")
+	_, _ = st.ApplyStateByRef(ctx, key, finding.StateInProgress, nil)
+	_, _ = st.ApplyStateByRef(ctx, key, finding.StateNotAffected, nil)
 	sink.calls, sink.replies, sink.failReplyAt = nil, 0, 2
 	_, _ = n.RunOnce(ctx) // first reply succeeds, second fails
 
@@ -200,7 +200,7 @@ func TestConsoleSink(t *testing.T) {
 	o := obs("storefront", true, "pkg:npm/a@1", finding.SeverityCritical)
 	upsert(t, st, o)
 	_, _ = n.RunOnce(ctx)
-	_, _ = st.ApplyState(ctx, store.DTKey{ProjectUUID: o.DTProjectUUID, ComponentUUID: o.DTComponentUUID, VulnerabilityUUID: "v"},
+	_, _ = st.ApplyStateByRef(ctx, dtRef(o.DTProjectUUID, o.DTComponentUUID, "v"),
 		finding.StateInProgress, nil)
 	_, _ = n.RunOnce(ctx)
 

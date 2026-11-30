@@ -46,7 +46,7 @@ func setup(t *testing.T) (*UI, *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := New(Options{Store: st, Inventory: inv, DTUIURL: "http://dt.local", Version: "test",
+	u, err := New(Options{Store: st, Inventory: inv, Version: "test",
 		Sources: source.NewRegistry(&dependencytrack.Adapter{UIURL: "http://dt.local"}),
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return time.Now() }})
 	if err != nil {

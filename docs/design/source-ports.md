@@ -2,7 +2,7 @@
 
 English | [한국어](source-ports.ko.md)
 
-Status: phases 1–3 implemented.
+Status: phases 1–3 implemented; phase 4 in part (the `dt_*` columns remain). Integrations are turned on as plugins ([Configuration](../configuration.md#plugins)).
 
 ## Goal
 
@@ -143,7 +143,7 @@ Each phase is one or more commits, keeps every existing test passing, and can sh
 | 1. Refs in the store | Migration `00014_finding_refs` with backfill; `Observation.Ref`; `UpsertFinding` writes refs (and still the `dt_*` columns); `ApplyStateByRef`. Callers unchanged otherwise | Store tests for backfill, merge of two sources, refs kept after resolution |
 | 2. Ports and the Dependency-Track adapter (done) | `internal/source` ports and registry; Dependency-Track `Receiver` + `Reporter`; intake applies `Outcome`; generic webhook route | Inbox processing (`intake.go`) and `server` no longer import `source/dependencytrack` (PR verdicts follow in phase 3); webhook and reconciliation tests pass with only their wiring changed |
 | 3. Advisories, decisions, links (done) | `Advisories` (OSV, Dependency-Track) for PR verdicts; `DecisionWriter`; `Linker`; `app`, `web`, `notify`, `api` use refs | Outside `source/` and `main`, nothing imports `source/dependencytrack`; an OSV finding's fix PR gets a verdict |
-| 4. Cleanup | Stop writing, then drop, the `findings.dt_*` columns (after one release); remove `DTKey` / `ApplyState(DTKey)` and the remaining `DTUIURL` plumbing (navigation and project links on the integrations page) in favor of the linker | `grep -r DTProjectUUID internal` only finds the adapter |
+| 4. Cleanup (in part) | Stop writing, then drop, the `findings.dt_*` columns (after one release; open); remove `DTKey` / `ApplyState(DTKey)` and the remaining `DTUIURL` plumbing (navigation and project links on the integrations page) in favor of the linker (done: `Linker.Home`, `Registry.Homes`, `Registry.ProjectLink`) | `grep -r DTProjectUUID internal` only finds the adapter |
 
 ## Risks
 

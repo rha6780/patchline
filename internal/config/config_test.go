@@ -74,7 +74,7 @@ func TestFromLookupOverrides(t *testing.T) {
 	d := Default()
 	want.OIDCScopes, want.OIDCGroupsClaims, want.SessionTTL, want.LocalAdmin = d.OIDCScopes, d.OIDCGroupsClaims, d.SessionTTL, d.LocalAdmin
 	want.OSVEcosystems, want.OSVURL, want.OSVRefresh = d.OSVEcosystems, d.OSVURL, d.OSVRefresh
-	want.SelfScan = d.SelfScan
+	want.SelfScan, want.TrivyURL = d.SelfScan, d.TrivyURL
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("got %+v, want %+v", cfg, want)
 	}
@@ -223,6 +223,41 @@ func TestNotifyRoutes(t *testing.T) {
 	} {
 		if _, err := FromLookup(lookupFrom(map[string]string{k: v})); err == nil || !strings.Contains(err.Error(), k) {
 			t.Errorf("%s=%s: err = %v", k, v, err)
+		}
+	}
+}
+
+func TestTrivyOnByDefault(t *testing.T) {
+	for env, want := range map[string]string{"<unset>": DefaultTrivyURL, "": "", "off": "", "OFF": "", " http://t:1 ": "http://t:1"} {
+		m := map[string]string{}
+		if env != "<unset>" {
+			m["PATCHLINE_TRIVY_URL"] = env
+		}
+		cfg, err := FromLookup(lookupFrom(m))
+		if err != nil || cfg.TrivyURL != want {
+			t.Errorf("PATCHLINE_TRIVY_URL=%q: got %q, %v; want %q", env, cfg.TrivyURL, err, want)
+		}
+	}
+	if _, err := FromLookup(lookupFrom(map[string]string{"PATCHLINE_TRIVY_URL": "trivy:4954"})); err == nil {
+		t.Error("URL without scheme accepted")
+	}
+}
+
+func TestPlugins(t *testing.T) {
+	cases := map[string][]string{
+		"<unset>":                        nil,
+		"":                               nil,
+		"none":                           {},
+		"Slack, dependencytrack ,slack,": {"slack", "dependencytrack"},
+	}
+	for env, want := range cases {
+		m := map[string]string{}
+		if env != "<unset>" {
+			m["PATCHLINE_PLUGINS"] = env
+		}
+		cfg, err := FromLookup(lookupFrom(m))
+		if err != nil || !reflect.DeepEqual(cfg.Plugins, want) {
+			t.Errorf("PATCHLINE_PLUGINS=%q: got %#v, %v; want %#v", env, cfg.Plugins, err, want)
 		}
 	}
 }

@@ -281,20 +281,6 @@ func moveFinding(ctx context.Context, tx *sql.Tx, obs finding.Observation, sourc
 	return true, nil
 }
 
-// DTKey identifies a finding by its Dependency-Track identifiers.
-type DTKey struct {
-	ProjectUUID       string
-	ComponentUUID     string
-	VulnerabilityUUID string
-}
-
-// ApplyState moves the findings Dependency-Track names key to state to;
-// see ApplyStateByRef.
-func (s *Store) ApplyState(ctx context.Context, key DTKey, to finding.State, evidence map[string]any) (int, error) {
-	return s.ApplyStateByRef(ctx, finding.Ref{Source: finding.SourceDependencyTrack, Project: key.ProjectUUID,
-		Component: key.ComponentUUID, Vuln: key.VulnerabilityUUID}, to, evidence)
-}
-
 // FindingRefs returns how each tool names a finding.
 func (s *Store) FindingRefs(ctx context.Context, findingID int64) ([]finding.Ref, error) {
 	rows, err := s.db.QueryContext(ctx, `

@@ -11,6 +11,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -158,7 +159,10 @@ type Decision struct {
 type Linker interface {
 	Name() string
 	// Link returns the URL of ref in the tool, or "" when there is none.
+	// A ref with only Source and Project set links the project.
 	Link(ref finding.Ref) (label, url string)
+	// Home returns the tool's start page, or "" when there is none.
+	Home() (label, url string)
 }
 
 // Link is a ref's page in a tool.
@@ -235,6 +239,38 @@ func (r *Registry) DecisionWriter(name string) (DecisionWriter, bool) {
 	}
 	v, ok := r.writers[name]
 	return v, ok
+}
+
+// Homes returns the start pages of the linked tools, by name.
+func (r *Registry) Homes() []Link {
+	if r == nil {
+		return nil
+	}
+	names := make([]string, 0, len(r.linkers))
+	for name := range r.linkers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var out []Link
+	for _, name := range names {
+		if label, url := r.linkers[name].Home(); url != "" {
+			out = append(out, Link{Source: name, Label: label, URL: url})
+		}
+	}
+	return out
+}
+
+// ProjectLink returns a source project's page in its tool, or "".
+func (r *Registry) ProjectLink(src, project string) string {
+	if r == nil || project == "" {
+		return ""
+	}
+	l, ok := r.linkers[src]
+	if !ok {
+		return ""
+	}
+	_, url := l.Link(finding.Ref{Source: src, Project: project})
+	return url
 }
 
 // Links returns the refs' pages in their tools, one per distinct URL.

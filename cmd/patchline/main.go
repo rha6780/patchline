@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -27,14 +28,12 @@ import (
 	"github.com/rha6780/patchline/internal/inventory"
 	"github.com/rha6780/patchline/internal/job"
 	"github.com/rha6780/patchline/internal/notify"
+	"github.com/rha6780/patchline/internal/plugin"
 	"github.com/rha6780/patchline/internal/policy"
 	"github.com/rha6780/patchline/internal/selfscan"
 	"github.com/rha6780/patchline/internal/server"
 	"github.com/rha6780/patchline/internal/sink/console"
-	"github.com/rha6780/patchline/internal/sink/slack"
-	"github.com/rha6780/patchline/internal/sink/webhook"
 	"github.com/rha6780/patchline/internal/source"
-	"github.com/rha6780/patchline/internal/source/dependencytrack"
 	"github.com/rha6780/patchline/internal/source/osv"
 	"github.com/rha6780/patchline/internal/source/trivy"
 	"github.com/rha6780/patchline/internal/store"
@@ -102,35 +101,38 @@ func run() error {
 
 	st := store.New(db)
 
-	// Tools plug in as adapters; the core only sees the ports. Fix PR
-	// verdicts ask the local OSV mirror first, then Dependency-Track.
-	dtAdapter := &dependencytrack.Adapter{ReconcileDelay: cfg.DependencyTrackReconcileDelay,
-		UIURL: cfg.DependencyTrackUIURL, Logger: logger}
+	// Integrations are plugins (Dependency-Track, Slack, the webhook, ...);
+	// the core only sees the ports they implement. Fix PR verdicts ask the
+	// core's local OSV mirror first, then the plugins.
+	enabled, err := plugin.Enabled(cfg)
+	if err != nil {
+		return err
+	}
+	plugins, err := plugin.Start(enabled, plugin.Deps{Config: cfg, Store: st, Logger: logger})
+	if err != nil {
+		return err
+	}
+	logger.Info("plugins", "enabled", plugin.Names(enabled), "available", plugin.Names(plugin.Available()),
+		"from", map[bool]string{true: "PATCHLINE_PLUGINS", false: "configured settings"}[cfg.Plugins != nil])
 	var adapters []any
 	if len(cfg.OSVEcosystems) > 0 {
 		adapters = append(adapters, osv.Advisories{DB: st})
 	}
-	sources := source.NewRegistry(append(adapters, dtAdapter)...)
+	sources := source.NewRegistry(append(adapters, plugins.Adapters...)...)
 	proc := &intake.Processor{Store: st, Inventory: inv, Logger: logger, Sources: sources}
-	if cfg.DependencyTrackEnabled() {
-		dt := dependencytrack.NewClient(cfg.DependencyTrackURL, cfg.DependencyTrackAPIKey, nil)
-		dtAdapter.Client, dtAdapter.Vulnerabilities, dtAdapter.Analyses = dt, dt, dt
-	} else {
-		logger.Warn("PATCHLINE_DT_URL or PATCHLINE_DT_API_KEY not set: BOM_PROCESSED events will not fetch findings")
-	}
 	if cfg.WebhookToken == "" {
 		logger.Warn("PATCHLINE_WEBHOOK_TOKEN not set: webhooks are accepted without authentication")
 	}
 
-	notifier := notifiers(cfg, st, inv, sources, logger)
+	notifier := notifiers(cfg, st, inv, sources, plugins.Sinks, logger)
 	sla := &job.SLA{Store: st, Policy: pol, Inventory: inv, Logger: logger, KEVURL: cfg.KEVURL, OnChange: notifier.Wake}
 	// New findings are posted once the policy has evaluated them, so the
 	// SLA job runs first and wakes the notifier.
 	proc.OnChange = func() { sla.Wake(); notifier.Wake() }
 
 	// Patchline's own detection: SBOMs uploaded to /ingest/sbom are matched
-	// against a local OSV mirror (re-analyzed when it changes) and, when
-	// configured, a Trivy server for OS packages.
+	// against a local OSV mirror (re-analyzed when it changes) and a Trivy
+	// server for OS packages (by default `trivy server` on this host).
 	var (
 		osvJob  *job.OSV
 		engines detect.Combined
@@ -153,10 +155,14 @@ func run() error {
 	if cfg.TrivyURL != "" {
 		engines = append(engines, &trivy.Engine{URL: cfg.TrivyURL, Token: cfg.TrivyToken, All: cfg.TrivyAll})
 		logger.Info("native detection: trivy", "url", cfg.TrivyURL, "language_packages", cfg.TrivyAll)
+		if !reachable(ctx, cfg.TrivyURL) {
+			logger.Warn("native detection: no Trivy server answers at PATCHLINE_TRIVY_URL yet; SBOMs with OS packages are retried until it does (start `trivy server`, or set PATCHLINE_TRIVY_URL=off)",
+				"url", cfg.TrivyURL)
+		}
 	}
 	switch len(engines) {
 	case 0:
-		logger.Info("no detection engine (PATCHLINE_OSV_ECOSYSTEMS=off, no PATCHLINE_TRIVY_URL): uploaded SBOMs are stored but not matched")
+		logger.Info("no detection engine (PATCHLINE_OSV_ECOSYSTEMS=off, PATCHLINE_TRIVY_URL=off): uploaded SBOMs are stored but not matched")
 	case 1:
 		proc.Matcher = engines[0]
 	default:
@@ -195,11 +201,11 @@ func run() error {
 	// Changes people make (assignment, requests, decisions) go through one
 	// service, which writes decisions back to the tools that keep them.
 	svc := &app.Service{Store: st, Sources: sources, OnChange: func() { sla.Wake(); notifier.Wake() }, Now: time.Now}
-	ui, err := web.New(web.Options{Store: st, Inventory: inv, DTUIURL: cfg.DependencyTrackUIURL, Version: version, Logger: logger,
+	ui, err := web.New(web.Options{Store: st, Inventory: inv, Version: version, Logger: logger,
 		App: svc, Sources: sources, PublicURL: cfg.PublicURL,
 		EnvWebhookToken: cfg.WebhookToken, EnvGiteaSecret: cfg.GiteaWebhookSecret,
 		Actions: st, AuthEnabled: true, SSO: authn.SSO(), LocalAdmin: authn.Local(), Impact: st,
-		Notifications: notifier, Runtime: runtimeSummary(cfg, notifier)})
+		Notifications: notifier, Runtime: runtimeSummary(cfg, notifier, enabled)})
 	if err != nil {
 		return err
 	}
@@ -251,11 +257,9 @@ func run() error {
 	return err
 }
 
-// newAuthenticator sets up sign-in: the local admin (created with a
-// one-time password on first start) and, when configured, OIDC.
-// notifiers returns one notifier per configured sink: Slack and the
-// webhook, or the console when neither is set.
-func notifiers(cfg config.Config, st *store.Store, inv *inventory.Inventory, sources *source.Registry, logger *slog.Logger) notify.Group {
+// notifiers returns one notifier per sink the plugins add, or the console
+// when there is none.
+func notifiers(cfg config.Config, st *store.Store, inv *inventory.Inventory, sources *source.Registry, sinks []plugin.Sink, logger *slog.Logger) notify.Group {
 	newNotifier := func(sink notify.Sink, r config.NotifyRoute) *notify.Notifier {
 		if r.MinSeverity == "" {
 			r.MinSeverity = cfg.NotifyMinSeverity
@@ -275,17 +279,11 @@ func notifiers(cfg config.Config, st *store.Store, inv *inventory.Inventory, sou
 		}
 	}
 	var g notify.Group
-	if cfg.SlackBotToken != "" {
-		g = append(g, newNotifier(slack.New(cfg.SlackBotToken, "", nil), cfg.SlackRoute))
-	}
-	if cfg.NotifyWebhookURL != "" {
-		if cfg.NotifyWebhookSecret == "" {
-			logger.Warn("PATCHLINE_NOTIFY_WEBHOOK_SECRET not set: webhook notifications are not signed")
-		}
-		g = append(g, newNotifier(webhook.New(cfg.NotifyWebhookURL, cfg.NotifyWebhookSecret, nil), cfg.WebhookRoute))
+	for _, s := range sinks {
+		g = append(g, newNotifier(s.Sink, s.Route))
 	}
 	if len(g) == 0 {
-		logger.Info("no PATCHLINE_SLACK_BOT_TOKEN or PATCHLINE_NOTIFY_WEBHOOK_URL: notifications are printed to stdout")
+		logger.Info("no notification plugin (slack, webhook) enabled: notifications are printed to stdout")
 		g = append(g, newNotifier(console.New(os.Stdout), config.NotifyRoute{}))
 	}
 	return g
@@ -293,11 +291,32 @@ func notifiers(cfg config.Config, st *store.Store, inv *inventory.Inventory, sou
 
 // runtimeSummary is what the settings page shows of the notification and
 // detection settings. URLs are reduced to scheme and host.
-func runtimeSummary(cfg config.Config, g notify.Group) *web.Runtime {
+func runtimeSummary(cfg config.Config, g notify.Group, enabled []plugin.Plugin) *web.Runtime {
+	names := plugin.Names(enabled)
 	return &web.Runtime{Sinks: g.Sinks(), NotifyLang: cfg.NotifyLang, SelfScan: cfg.SelfScan,
 		OSVEcosystems: cfg.OSVEcosystems, OSVRefresh: cfg.OSVRefresh, Trivy: hostOf(cfg.TrivyURL),
-		KEV: cfg.KEVURL != "", DependencyTrack: cfg.DependencyTrackEnabled()}
+		KEV: cfg.KEVURL != "", Plugins: names,
+		DependencyTrack: slices.Contains(names, "dependencytrack") && cfg.DependencyTrackEnabled()}
 }
+
+// reachable reports whether an HTTP server answers at raw within a second.
+func reachable(ctx context.Context, raw string) bool {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(raw, "/")+"/healthz", nil)
+	if err != nil {
+		return false
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return true
+}
+
+// newAuthenticator sets up sign-in: the local admin (created with a
+// one-time password on first start) and, when configured, OIDC.
 
 func hostOf(raw string) string {
 	u, err := url.Parse(raw)

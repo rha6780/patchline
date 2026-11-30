@@ -75,9 +75,10 @@ Every page has a footer with links to the integrations guide, this documentation
 | `PATCHLINE_OSV_ECOSYSTEMS` | `Maven,npm,PyPI,Go` | OSV ecosystems for built-in detection (also `crates.io`, `NuGet`, `RubyGems`, `Packagist`). `off` only stores SBOMs |
 | `PATCHLINE_OSV_URL` | OSV exports | Where the OSV exports are served, for an internal mirror |
 | `PATCHLINE_OSV_REFRESH` | `30m` | How often OSV changes are fetched |
-| `PATCHLINE_TRIVY_URL` | — | Trivy server as a second engine for built-in detection: OS packages (deb, rpm, apk) |
+| `PATCHLINE_TRIVY_URL` | `http://localhost:4954` | Trivy server, the second built-in detection engine next to OSV: OS packages (deb, rpm, apk). The default is where `trivy server` listens; `off` (or empty) turns Trivy off. Until a server answers, uploads with OS packages are retried |
 | `PATCHLINE_TRIVY_TOKEN` | — | The Trivy server's `--token` |
 | `PATCHLINE_TRIVY_SCOPE` | `os` | `all` also sends language packages (merged with the OSV matches) |
+| `PATCHLINE_PLUGINS` | configured ones | Integrations to turn on, comma-separated (`dependencytrack`, `slack`, `webhook`); `none` turns all off. See [Plugins](#plugins) |
 | `PATCHLINE_SELF_SCAN` | `true` | Check Patchline's own build (its Go modules and Go standard library) for vulnerabilities; see [Patchline's own vulnerabilities](#patchlines-own-vulnerabilities). `false` turns it off |
 | `PATCHLINE_PUBLIC_URL` | — | Where users reach Patchline; required with OIDC (redirect URI `/auth/callback`). `https://` makes the session cookie Secure |
 | `PATCHLINE_LOCAL_ADMIN` | `true` | Built-in `admin` account (starts with a one-time password printed in the log, password change forced). `false` needs OIDC |
@@ -91,6 +92,20 @@ Every page has a footer with links to the integrations guide, this documentation
 | `PATCHLINE_OIDC_GROUPS_CLAIM` | `groups` | ID token claim(s) read as groups, comma-separated; dotted names for nested claims (`realm_access.roles`) |
 | `PATCHLINE_SESSION_TTL` | `12h` | How long a sign-in lasts |
 | `PATCHLINE_ACCESS_POLICY_PATH` | — | Groups → permissions ([example](../examples/access/access-policy.yaml)). Unset = everyone who signs in can read |
+
+### Plugins
+
+Built-in detection is the core: SBOM uploads matched against the OSV mirror and a Trivy server, both on by default. Every other tool attaches as a plugin:
+
+| Plugin | Adds | Configured when set |
+|---|---|---|
+| `dependencytrack` | `/webhooks/dependency-track`, findings from its API, decisions written back, links | `PATCHLINE_DT_URL`, `PATCHLINE_DT_API_KEY` or `PATCHLINE_DT_UI_URL` |
+| `slack` | Slack messages | `PATCHLINE_SLACK_BOT_TOKEN` |
+| `webhook` | Outgoing webhook notifications | `PATCHLINE_NOTIFY_WEBHOOK_URL` |
+
+Without `PATCHLINE_PLUGINS`, a plugin is on when its own settings are set, as before. With it, exactly the listed plugins are on (and a listed plugin missing a required setting stops the start). The start log lists the plugins that are on and those in the build, as does **Settings**. A plugin that is off adds nothing: for example, `/webhooks/dependency-track` answers 404 without `dependencytrack`.
+
+Plugins are linked into the binary; a build can leave one out with a `no_<name>` tag, such as `go build -tags no_dependencytrack ./cmd/patchline`. A new integration registers itself with `plugin.Register` in its package (see `internal/plugin`) and implements the [source ports](design/source-ports.md) or a notification sink.
 
 ### Patchline's own vulnerabilities
 

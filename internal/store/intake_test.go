@@ -116,7 +116,7 @@ func TestTouchSourceProject(t *testing.T) {
 	}
 }
 
-func TestSeverityChangeAndApplyState(t *testing.T) {
+func TestSeverityChangeAndApplyStateByRef(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)
 	obs := finding.Observation{
@@ -133,15 +133,15 @@ func TestSeverityChangeAndApplyState(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	key := DTKey{ProjectUUID: "p", ComponentUUID: "c", VulnerabilityUUID: "v"}
-	if n, err := s.ApplyState(ctx, key, finding.StateInProgress, map[string]any{"analysis": "IN_TRIAGE"}); err != nil || n != 1 {
+	key := dtRef("p", "c", "v")
+	if n, err := s.ApplyStateByRef(ctx, key, finding.StateInProgress, map[string]any{"analysis": "IN_TRIAGE"}); err != nil || n != 1 {
 		t.Fatalf("apply: n=%d err=%v", n, err)
 	}
 	// Same state again: no change, no event.
-	if n, _ := s.ApplyState(ctx, key, finding.StateInProgress, nil); n != 0 {
+	if n, _ := s.ApplyStateByRef(ctx, key, finding.StateInProgress, nil); n != 0 {
 		t.Fatalf("repeat apply changed %d", n)
 	}
-	if n, _ := s.ApplyState(ctx, DTKey{ProjectUUID: "other"}, finding.StateInProgress, nil); n != 0 {
+	if n, _ := s.ApplyStateByRef(ctx, dtRef("other", "", ""), finding.StateInProgress, nil); n != 0 {
 		t.Fatal("unmatched key should change nothing")
 	}
 

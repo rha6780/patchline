@@ -137,6 +137,14 @@ func (a *Adapter) WriteDecision(ctx context.Context, ref finding.Ref, d source.D
 	return a.Analyses.SetAnalysis(ctx, u)
 }
 
+// Home is the Dependency-Track frontend.
+func (a *Adapter) Home() (string, string) {
+	if a.UIURL == "" {
+		return "", ""
+	}
+	return "Dependency-Track", a.UIURL
+}
+
 // Link is the project's findings in the Dependency-Track frontend.
 func (a *Adapter) Link(ref finding.Ref) (string, string) {
 	if a.UIURL == "" || ref.Source != Name || ref.Project == "" {

@@ -63,7 +63,7 @@ func TestNotificationWorkflow(t *testing.T) {
 	}
 
 	// A state change makes the message stale.
-	if _, err := s.ApplyState(ctx, DTKey{"p", "c", "v"}, finding.StateInProgress, nil); err != nil {
+	if _, err := s.ApplyStateByRef(ctx, dtRef("p", "c", "v"), finding.StateInProgress, nil); err != nil {
 		t.Fatal(err)
 	}
 	work, _ = s.PendingNotifications(ctx, "slack", finding.SeverityMedium, 10)

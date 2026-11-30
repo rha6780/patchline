@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -124,8 +125,9 @@ type Config struct {
 	// OSVRefresh is how often the OSV mirror is updated (PATCHLINE_OSV_REFRESH).
 	OSVRefresh time.Duration
 
-	// TrivyURL adds a Trivy server as a second engine for uploaded SBOMs
-	// (PATCHLINE_TRIVY_URL), for OS packages.
+	// TrivyURL is the Trivy server that matches uploaded SBOMs next to
+	// OSV, for OS packages (PATCHLINE_TRIVY_URL, default DefaultTrivyURL;
+	// empty or "off" turns Trivy off).
 	TrivyURL   string
 	TrivyToken string // PATCHLINE_TRIVY_TOKEN
 	// TrivyAll also sends language packages to Trivy
@@ -137,6 +139,11 @@ type Config struct {
 	// project "patchline", so the people running it are told when it needs
 	// an upgrade (PATCHLINE_SELF_SCAN, default true).
 	SelfScan bool
+
+	// Plugins are the integrations to turn on (PATCHLINE_PLUGINS,
+	// comma-separated; "none" turns all off). Nil, when unset, turns on
+	// every plugin whose own settings are present.
+	Plugins []string
 }
 
 // NotifyRoute selects the findings a notification sink is told about.
@@ -146,6 +153,10 @@ type NotifyRoute struct {
 	Services     []string
 	Environments []string
 }
+
+// DefaultTrivyURL is where Patchline looks for a Trivy server when
+// PATCHLINE_TRIVY_URL is unset: `trivy server` listens there by default.
+const DefaultTrivyURL = "http://localhost:4954"
 
 // DefaultOSVEcosystems are matched when PATCHLINE_OSV_ECOSYSTEMS is unset.
 var DefaultOSVEcosystems = []string{"Maven", "npm", "PyPI", "Go"}
@@ -187,6 +198,7 @@ func Default() Config {
 		OSVEcosystems: DefaultOSVEcosystems,
 		OSVURL:        "https://osv-vulnerabilities.storage.googleapis.com",
 		OSVRefresh:    30 * time.Minute,
+		TrivyURL:      DefaultTrivyURL,
 
 		SelfScan: true,
 	}
@@ -352,7 +364,15 @@ func FromLookup(lookup func(string) (string, bool)) (Config, error) {
 		}
 		cfg.OSVRefresh = d
 	}
-	cfg.TrivyURL, _ = lookup("PATCHLINE_TRIVY_URL")
+	if v, ok := lookup("PATCHLINE_TRIVY_URL"); ok {
+		cfg.TrivyURL = strings.TrimSpace(v)
+		if strings.EqualFold(cfg.TrivyURL, "off") {
+			cfg.TrivyURL = ""
+		}
+		if cfg.TrivyURL != "" && !strings.HasPrefix(cfg.TrivyURL, "http://") && !strings.HasPrefix(cfg.TrivyURL, "https://") {
+			return Config{}, fmt.Errorf("PATCHLINE_TRIVY_URL: want an http(s) URL or off, got %q", cfg.TrivyURL)
+		}
+	}
 	cfg.TrivyToken, _ = lookup("PATCHLINE_TRIVY_TOKEN")
 	if v, ok := lookup("PATCHLINE_TRIVY_SCOPE"); ok && v != "" {
 		switch strings.ToLower(v) {
@@ -361,6 +381,17 @@ func FromLookup(lookup func(string) (string, bool)) (Config, error) {
 			cfg.TrivyAll = true
 		default:
 			return Config{}, fmt.Errorf("PATCHLINE_TRIVY_SCOPE: want os or all, got %q", v)
+		}
+	}
+	if v, ok := lookup("PATCHLINE_PLUGINS"); ok && strings.TrimSpace(v) != "" {
+		cfg.Plugins = []string{}
+		if !strings.EqualFold(strings.TrimSpace(v), "none") {
+			for _, name := range strings.Split(v, ",") {
+				name = strings.ToLower(strings.TrimSpace(name))
+				if name != "" && !slices.Contains(cfg.Plugins, name) {
+					cfg.Plugins = append(cfg.Plugins, name)
+				}
+			}
 		}
 	}
 	if !cfg.LocalAdmin && !cfg.OIDCEnabled() && !cfg.AllowAnonymous {

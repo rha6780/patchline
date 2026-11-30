@@ -100,13 +100,13 @@ func TestTwoDependencyTrackProjects(t *testing.T) {
 	if cur, _ := st.CurrentRefs(ctx, id); len(cur) != 2 {
 		t.Fatalf("current refs = %+v", cur)
 	}
-	n, err := st.ApplyState(ctx, DTKey{ProjectUUID: "app", ComponentUUID: "c-app", VulnerabilityUUID: "v"},
+	n, err := st.ApplyStateByRef(ctx, dtRef("app", "c-app", "v"),
 		finding.StateInProgress, map[string]any{"analysis_state": "IN_TRIAGE"})
 	if err != nil || n != 1 {
 		t.Fatalf("change in the first project: n=%d err=%v", n, err)
 	}
 	// A ref that names a different component does not match.
-	if n, _ := st.ApplyState(ctx, DTKey{ProjectUUID: "app", ComponentUUID: "c-image", VulnerabilityUUID: "v"},
+	if n, _ := st.ApplyStateByRef(ctx, dtRef("app", "c-image", "v"),
 		finding.StateNotAffected, nil); n != 0 {
 		t.Fatalf("mismatched ref changed %d findings", n)
 	}

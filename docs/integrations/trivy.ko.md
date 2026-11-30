@@ -37,7 +37,7 @@ PATCHLINE_TRIVY_TOKEN=<서버의 TRIVY_TOKEN>
 PATCHLINE_TRIVY_SCOPE=os        # all: 언어 패키지도 보냄(OSV 결과와 합쳐짐)
 ```
 
-Trivy 없이 쓰려면 `PATCHLINE_TRIVY_URL=`(빈 값)로 둡니다. 그러면 언어 패키지만 대조합니다.
+Trivy는 기본으로 켜져 있습니다. `PATCHLINE_TRIVY_URL`이 없으면 `trivy server`의 기본 주소인 `http://localhost:4954`를 쓰고, 시작할 때 응답이 없으면 경고합니다. Trivy 없이 쓰려면 `PATCHLINE_TRIVY_URL=off`(또는 빈 값)로 둡니다. 그러면 언어 패키지만 대조합니다.
 
 - OS 패키지의 purl에는 `distro` 한정자가 필요합니다(`pkg:deb/debian/libssl1.1@1.1.1n-0+deb11u4?distro=debian-11.6`). `trivy image --format cyclonedx`는 이 한정자를 넣어 줍니다. 한정자가 없는 패키지는 건너뜁니다.
 - Debian·Ubuntu 권고는 소스 패키지 이름을 씁니다. Trivy의 `aquasecurity:trivy:SrcName` 속성(또는 Syft의 `upstream` 한정자)을 읽어 `libssl1.1`을 `openssl`로 조회합니다.

@@ -18,7 +18,7 @@
     <a href="/integrations" {{if eq .Page "integrations"}}aria-current="page"{{end}}>{{t .L "ui.nav.integrations"}}</a>
     {{if or (can .P "exceptions.approve") (can .P "exceptions.request")}}<a href="/approvals" {{if eq .Page "approvals"}}aria-current="page"{{end}}>{{t .L "ui.nav.approvals"}}</a>{{end}}
     {{if or (can .P "settings.webhooks") (can .P "audit.read") (can .P "tokens.manage")}}<a href="/settings" {{if eq .Page "settings"}}aria-current="page"{{end}}>{{t .L "ui.nav.settings"}}</a>{{end}}
-    {{if .DTUIURL}}<a href="{{.DTUIURL}}" class="ext">Dependency-Track ↗</a>{{end}}
+    {{range .ToolLinks}}<a href="{{.URL}}" class="ext">{{.Label}} ↗</a>{{end}}
   </nav>
   {{end}}
   <div class="prefs">

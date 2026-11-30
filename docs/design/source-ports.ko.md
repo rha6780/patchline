@@ -2,7 +2,7 @@
 
 [English](source-ports.md) | 한국어
 
-상태: 1~3단계 구현.
+상태: 1~3단계 구현, 4단계 일부 구현(`dt_*` 컬럼은 남아 있음). 연동은 플러그인으로 켭니다([설정](../configuration.ko.md#플러그인)).
 
 ## 목표
 
@@ -100,7 +100,7 @@ type Ref struct {
 | 1. 스토어에 ref | 백필을 포함한 마이그레이션 `00014_finding_refs`, `Observation.Ref`, `UpsertFinding`이 ref 기록(`dt_*`도 계속 기록), `ApplyStateByRef`. 호출하는 쪽은 그대로 | 백필, 두 출처 병합, 해결 뒤에도 ref 유지에 대한 스토어 테스트 |
 | 2. 포트와 Dependency-Track 어댑터(완료) | `internal/source` 포트와 레지스트리, Dependency-Track `Receiver` + `Reporter`, `Outcome`을 적용하는 Intake, 공통 Webhook 라우트 | Inbox 처리(`intake.go`)와 `server`가 `source/dependencytrack`을 import하지 않음(PR 판정은 3단계). Webhook·대조 테스트는 연결 코드만 바꿔 통과 |
 | 3. Advisories, 판정, 링크(완료) | PR 판정용 `Advisories`(OSV, Dependency-Track), `DecisionWriter`, `Linker`. `app`, `web`, `notify`, `api`가 ref 사용 | `source/`와 `main` 밖에서 `source/dependencytrack`을 import하지 않음. OSV Finding의 수정 PR이 판정을 받음 |
-| 4. 정리 | `findings.dt_*` 컬럼 기록 중단 후 (한 릴리스 뒤) 삭제, `DTKey`·`ApplyState(DTKey)` 제거, 남은 `DTUIURL` 전달(상단 메뉴, 연동 페이지의 프로젝트 링크)을 Linker로 대체 | `grep -r DTProjectUUID internal` 결과가 어댑터뿐 |
+| 4. 정리(일부) | `findings.dt_*` 컬럼 기록 중단 후 (한 릴리스 뒤) 삭제(미정), `DTKey`·`ApplyState(DTKey)` 제거, 남은 `DTUIURL` 전달(상단 메뉴, 연동 페이지의 프로젝트 링크)을 Linker로 대체(완료: `Linker.Home`, `Registry.Homes`, `Registry.ProjectLink`) | `grep -r DTProjectUUID internal` 결과가 어댑터뿐 |
 
 ## 위험
 

@@ -37,7 +37,7 @@ PATCHLINE_TRIVY_TOKEN=<the server's TRIVY_TOKEN>
 PATCHLINE_TRIVY_SCOPE=os        # all: language packages too, merged with OSV's matches
 ```
 
-To run without Trivy, set `PATCHLINE_TRIVY_URL=` (empty); then only language packages are matched.
+Trivy is on by default: without `PATCHLINE_TRIVY_URL`, Patchline uses `http://localhost:4954`, where `trivy server` listens by default, and warns at start when nothing answers there. To run without Trivy, set `PATCHLINE_TRIVY_URL=off` (or empty); then only language packages are matched.
 
 - OS packages need the `distro` qualifier in their purl (`pkg:deb/debian/libssl1.1@1.1.1n-0+deb11u4?distro=debian-11.6`), as `trivy image --format cyclonedx` writes it. Packages without it are skipped.
 - Debian and Ubuntu advisories name source packages: Patchline reads Trivy's `aquasecurity:trivy:SrcName` properties (or Syft's `upstream` qualifier), so `libssl1.1` is checked as `openssl`.

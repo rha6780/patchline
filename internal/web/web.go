@@ -65,11 +65,8 @@ type Store interface {
 type Options struct {
 	Store     Store
 	Inventory *inventory.Inventory
-	// DTUIURL is the Dependency-Track frontend, for the navigation and
-	// project links.
-	DTUIURL string
-	Version string
-	Logger  *slog.Logger
+	Version   string
+	Logger    *slog.Logger
 	// Now returns the current time (default time.Now).
 	Now func() time.Time
 
@@ -129,6 +126,8 @@ type Runtime struct {
 	KEV bool
 	// DependencyTrack reports whether findings are read from Dependency-Track.
 	DependencyTrack bool
+	// Plugins are the integrations turned on.
+	Plugins []string
 }
 
 // UI is the web handler.
@@ -214,7 +213,7 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, page, titleKey strin
 	data["Impact"] = u.o.Impact != nil
 	data["Notice"], data["Error"] = notice(l, r)
 	data["Version"] = u.o.Version
-	data["DTUIURL"] = u.o.DTUIURL
+	data["ToolLinks"] = u.o.Sources.Homes()
 	// Documentation lives in the repository; Korean pages end in .ko.md.
 	data["Docs"] = docsURL
 	data["DocExt"] = ".md"
@@ -876,14 +875,14 @@ func (u *UI) funcs() template.FuncMap {
 			}
 			return dateOnly(*s)
 		},
-		"dur":       shortDuration,
-		"staleBOM":  func(lastBOM, before string) bool { return lastBOM == "" || lastBOM < before },
-		"dtProject": func(uuid string) string { return u.dtProjectLink(uuid) },
-		"rich":      rich,
-		"dueText":   func(l i18n.Lang, due string) string { return notify.DueText(l, due, u.o.Now()) },
-		"sevText":   notify.SeverityText,
-		"overdue":   func(f store.Finding, now string) bool { return f.Overdue(now) },
-		"epss":      func(v *float64) string { return fmt.Sprintf("%.2f", *v) },
+		"dur":         shortDuration,
+		"staleBOM":    func(lastBOM, before string) bool { return lastBOM == "" || lastBOM < before },
+		"projectLink": func(src, project string) string { return u.o.Sources.ProjectLink(src, project) },
+		"rich":        rich,
+		"dueText":     func(l i18n.Lang, due string) string { return notify.DueText(l, due, u.o.Now()) },
+		"sevText":     notify.SeverityText,
+		"overdue":     func(f store.Finding, now string) bool { return f.Overdue(now) },
+		"epss":        func(v *float64) string { return fmt.Sprintf("%.2f", *v) },
 		"deref": func(s *string) string {
 			if s == nil {
 				return ""
@@ -891,13 +890,6 @@ func (u *UI) funcs() template.FuncMap {
 			return *s
 		},
 	}
-}
-
-func (u *UI) dtProjectLink(uuid string) string {
-	if u.o.DTUIURL == "" || uuid == "" {
-		return ""
-	}
-	return strings.TrimRight(u.o.DTUIURL, "/") + "/projects/" + uuid
 }
 
 var (
