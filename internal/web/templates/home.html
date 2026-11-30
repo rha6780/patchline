@@ -1,0 +1,50 @@
+{{define "content"}}
+{{$L := .L}}
+<div class="page-head">
+  <h1>{{t $L "ui.services"}}</h1>
+  <p class="muted">{{t $L "ui.services.summary" .Open .Overdue}} · <a href="/findings?open=1">{{t $L "ui.services.all_findings"}}</a></p>
+</div>
+{{if .Services}}
+<div class="svc-list">
+{{range $s := .Services}}
+<details class="svc"{{if $s.Overdue}} open{{end}}>
+  <summary>
+    <span class="svc-name">{{$s.Name}}</span>
+    {{if $s.Self}}<span class="tag">{{t $L "ui.self_project"}}</span>{{end}}
+    {{if not $s.Registered}}<span class="tag warn">{{t $L "ui.not_in_inventory"}}</span>{{end}}
+    <span class="svc-counts">
+      {{range $.Severities}}{{$n := count $s.Counts .}}{{if $n}}<span class="pill {{sevClass .}}" title="{{.}}">{{$n}}</span>{{end}}{{end}}
+      {{if $s.Overdue}}<span class="tag late">{{t $L "ui.services.overdue" $s.Overdue}}</span>{{end}}
+    </span>
+    <span class="svc-total">{{if $s.Open}}{{t $L "ui.services.open" $s.Open}}{{else}}<span class="muted">{{t $L "ui.services.none_open"}}</span>{{end}}</span>
+  </summary>
+  <div class="svc-body">
+    {{if $s.Registered}}<p class="meta">{{t $L "ui.fact.owners"}}: {{if $s.Owners}}{{join $s.Owners ", "}}{{else}}—{{end}} · {{t $L "ui.fact.exposure"}}: {{$s.Exposure}}</p>{{end}}
+    {{if $s.Findings}}
+    <div class="scroll">
+    <table>
+      <thead><tr><th>{{t $L "ui.col.severity"}}</th><th>{{t $L "ui.col.vulnerability"}}</th><th>{{t $L "ui.col.component"}}</th><th>{{t $L "ui.col.environment"}}</th><th>{{t $L "ui.col.state"}}</th><th>{{t $L "ui.col.due"}}</th></tr></thead>
+      <tbody>
+      {{range $s.Findings}}
+      <tr>
+        <td><span class="pill {{sevClass .DisplaySeverity}}">{{.DisplaySeverity}}</span>{{if .KEV}} <span class="tag kev">KEV</span>{{end}}</td>
+        <td><a href="/findings/{{.ID}}">{{.VulnID}}</a></td>
+        <td><code>{{component .}}</code></td>
+        <td>{{.Environment}}</td>
+        <td>{{stateLabel $L .State}}</td>
+        <td class="nowrap">{{if .DueAt}}<span class="{{if overdue . $.Now}}late{{end}}">{{dueText $L (deref .DueAt)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}<p class="empty">{{t $L "ui.services.none_open_long"}}</p>{{end}}
+    <p class="svc-links">{{if $s.More}}<a href="/findings?open=1&service={{$s.Name}}">{{t $L "ui.services.more" $s.More}}</a> · {{end}}<a href="/services/{{pathEscape $s.Name}}">{{t $L "ui.services.page"}}</a></p>
+  </div>
+</details>
+{{end}}
+</div>
+{{else}}
+<p class="empty">{{if .Total}}{{t $L "ui.empty.no_open_closed"}}{{else}}{{t $L "ui.empty.no_open_start"}}{{end}}</p>
+{{end}}
+{{end}}

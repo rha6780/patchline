@@ -156,7 +156,7 @@ func New(o Options) (*UI, error) {
 	if u.app == nil && o.Actions != nil {
 		u.app = &app.Service{Store: appStore{o.Store, o.Actions}, Sources: o.Sources, OnChange: o.OnChange, Now: o.Now}
 	}
-	for _, page := range []string{"overview", "findings", "finding", "service", "integrations", "guide", "approvals", "settings", "signedout", "login", "password", "components", "vulnerability"} {
+	for _, page := range []string{"home", "findings", "finding", "service", "integrations", "guide", "approvals", "settings", "signedout", "login", "password", "components", "vulnerability"} {
 		t, err := template.New("layout.html").Funcs(u.funcs()).ParseFS(templateFS, "templates/layout.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, fmt.Errorf("parse %s template: %w", page, err)
@@ -166,7 +166,7 @@ func New(o Options) (*UI, error) {
 
 	static, _ := fs.Sub(staticFS, "static")
 	u.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
-	u.mux.HandleFunc("GET /{$}", u.overview)
+	u.mux.HandleFunc("GET /{$}", u.home)
 	u.mux.HandleFunc("GET /findings", u.findings)
 	u.mux.HandleFunc("GET /findings/{id}", u.finding)
 	u.mux.HandleFunc("GET /services/{name}", u.service)
@@ -287,71 +287,74 @@ func (u *UI) fail(w http.ResponseWriter, err error) {
 
 // ---- overview ---------------------------------------------------------
 
+// homeLimit is how many open findings a service shows when expanded; the
+// rest are on the findings page.
+const homeLimit = 50
+
+// serviceRow is a service on the home page with its open findings.
 type serviceRow struct {
 	Name       string
 	Registered bool
+	Self       bool // Patchline itself
+	Owners     []string
+	Exposure   string
 	Counts     map[string]int
 	Open       int
+	Overdue    int
+	Findings   []store.Finding // the first homeLimit, most urgent first
+	More       int             // open findings not in Findings
 }
 
-func (u *UI) overview(w http.ResponseWriter, r *http.Request) {
+// home lists the services, each with its open findings: every inventory
+// service, and unregistered services that have open findings.
+func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 	all, err := u.o.Store.ListFindings(r.Context(), store.FindingFilter{Limit: 10000})
 	if err != nil {
 		u.fail(w, err)
 		return
 	}
-	now := u.o.Now()
-	nowS, weekS := store.FormatTime(now), store.FormatTime(now.Add(7*24*time.Hour))
-	var (
-		overdue, dueWeek                     int
-		open, critHigh, awaiting, resolved30 int
-		mttrSum                              time.Duration
-		mttrN                                int
-		attention, recent                    []store.Finding
-	)
+	nowS := store.FormatTime(u.o.Now())
 	rows := map[string]*serviceRow{}
+	row := func(name string) *serviceRow {
+		if r, ok := rows[name]; ok {
+			return r
+		}
+		r := &serviceRow{Name: name, Counts: map[string]int{}, Self: name == selfscan.Project}
+		if s, ok := u.o.Inventory.Service(name); ok {
+			r.Registered, r.Owners, r.Exposure = true, s.Owners, string(s.Exposure)
+		}
+		rows[name] = r
+		return r
+	}
+	for _, s := range u.o.Inventory.Services() {
+		row(s.Name)
+	}
+	open, overdue := 0, 0
 	for _, f := range all {
-		st := finding.State(f.State)
-		if st.Open() {
-			open++
-			if f.Overdue(nowS) {
-				overdue++
-			} else if f.DueAt != nil && *f.DueAt < weekS {
-				dueWeek++
-			}
-			if sev := f.DisplaySeverity(); sev == finding.SeverityCritical || sev == finding.SeverityHigh {
-				critHigh++
-				attention = append(attention, f)
-			}
-			if st == finding.StateAwaitingVerification {
-				awaiting++
-			}
-			row, ok := rows[f.Service]
-			if !ok {
-				row = &serviceRow{Name: f.Service, Registered: f.Registered, Counts: map[string]int{}}
-				rows[f.Service] = row
-			}
-			row.Counts[f.DisplaySeverity()]++
-			row.Open++
+		if !finding.State(f.State).Open() {
+			continue
 		}
-		if st == finding.StateResolved && f.ResolvedAt != nil {
-			recent = append(recent, f)
-			if t, err := parseTime(*f.ResolvedAt); err == nil {
-				if now.Sub(t) <= 30*24*time.Hour {
-					resolved30++
-				}
-				if first, err := parseTime(f.FirstSeenAt); err == nil && t.After(first) {
-					mttrSum += t.Sub(first)
-					mttrN++
-				}
-			}
+		r := row(f.Service)
+		r.Counts[f.DisplaySeverity()]++
+		r.Open++
+		open++
+		if f.Overdue(nowS) {
+			r.Overdue++
+			overdue++
 		}
+		r.Findings = append(r.Findings, f)
 	}
 
 	services := make([]*serviceRow, 0, len(rows))
-	for _, row := range rows {
-		services = append(services, row)
+	for _, r := range rows {
+		sortUrgent(r.Findings, nowS)
+		if len(r.Findings) > homeLimit {
+			r.More = len(r.Findings) - homeLimit
+			r.Findings = r.Findings[:homeLimit]
+		}
+		services = append(services, r)
 	}
+	// Most severe first; services without open findings last, by name.
 	sort.Slice(services, func(i, j int) bool {
 		a, b := services[i], services[j]
 		for _, sev := range severities {
@@ -359,12 +362,23 @@ func (u *UI) overview(w http.ResponseWriter, r *http.Request) {
 				return a.Counts[sev] > b.Counts[sev]
 			}
 		}
+		if a.Open != b.Open {
+			return a.Open > b.Open
+		}
 		return a.Name < b.Name
 	})
-	// Overdue first, then by due date, then severity.
-	sort.SliceStable(attention, func(i, j int) bool {
-		a, b := attention[i], attention[j]
-		if ao, bo := a.Overdue(nowS), b.Overdue(nowS); ao != bo {
+	u.render(w, r, "home", "ui.services", map[string]any{
+		"Services": services, "Severities": severities, "Now": nowS,
+		"Open": open, "Overdue": overdue, "Total": len(all),
+	})
+}
+
+// sortUrgent orders findings overdue first, then by due date, then by
+// severity.
+func sortUrgent(fs []store.Finding, now string) {
+	sort.SliceStable(fs, func(i, j int) bool {
+		a, b := fs[i], fs[j]
+		if ao, bo := a.Overdue(now), b.Overdue(now); ao != bo {
 			return ao
 		}
 		if (a.DueAt != nil) != (b.DueAt != nil) {
@@ -374,18 +388,6 @@ func (u *UI) overview(w http.ResponseWriter, r *http.Request) {
 			return *a.DueAt < *b.DueAt
 		}
 		return finding.SeverityRank(a.DisplaySeverity()) < finding.SeverityRank(b.DisplaySeverity())
-	})
-	sort.Slice(recent, func(i, j int) bool { return *recent[i].ResolvedAt > *recent[j].ResolvedAt })
-
-	mttr := "—"
-	if mttrN > 0 {
-		mttr = humanDuration(langOf(r), mttrSum/time.Duration(mttrN))
-	}
-	u.render(w, r, "overview", "ui.overview", map[string]any{
-		"Open": open, "CritHigh": critHigh, "Awaiting": awaiting, "Resolved30": resolved30, "MTTR": mttr,
-		"Overdue": overdue, "DueWeek": dueWeek, "Now": nowS,
-		"Services": services, "Severities": severities,
-		"Attention": limit(attention, 10), "Recent": limit(recent, 10), "Total": len(all),
 	})
 }
 
@@ -989,17 +991,6 @@ func staleBefore(now time.Time) string {
 	return now.Add(-7 * 24 * time.Hour).UTC().Format(storeTimeLayout)
 }
 
-func humanDuration(l i18n.Lang, d time.Duration) string {
-	switch {
-	case d >= 48*time.Hour:
-		return l.T("ui.mttr.days", d.Hours()/24)
-	case d >= time.Hour:
-		return l.T("ui.mttr.hours", d.Hours())
-	default:
-		return l.T("ui.mttr.minutes", int(d.Minutes()))
-	}
-}
-
 func sortedKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -1019,13 +1010,6 @@ func dateOnly(s string) string {
 func shortSHA(s string) string {
 	if len(s) > 12 {
 		return s[:12]
-	}
-	return s
-}
-
-func limit[T any](s []T, n int) []T {
-	if len(s) > n {
-		return s[:n]
 	}
 	return s
 }

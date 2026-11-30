@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$L := .L}}
-<p class="crumbs"><a href="/">{{t $L "ui.overview"}}</a> / {{t $L "ui.service"}}</p>
+<p class="crumbs"><a href="/">{{t $L "ui.services"}}</a> / {{t $L "ui.service"}}</p>
 <h1>{{.Name}}{{if not .Registered}} <span class="tag warn">{{t $L "ui.not_in_inventory"}}</span>{{end}}</h1>
 {{if .Service}}
 <dl class="facts">

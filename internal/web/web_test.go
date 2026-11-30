@@ -88,7 +88,7 @@ func TestPages(t *testing.T) {
 		path string
 		want []string
 	}{
-		{"/", []string{"Open findings", "storefront", "stray-app", "not in inventory", "Recently resolved", "CVE-2021-44228"}},
+		{"/", []string{"Services", "storefront", "stray-app", "not in inventory", "CVE-2021-44228", "/services/storefront"}},
 		{"/findings?open=1", []string{"CVE-2021-44228", "prod", "unregistered"}},
 		{"/findings?severity=critical&state=resolved", []string{"main", "Resolved"}},
 		{"/findings/1", []string{"Log4Shell &lt;b&gt;", "Timeline", "Detected by Dependency-Track", "Fix PR merged",
@@ -123,8 +123,10 @@ func TestFooter(t *testing.T) {
 	u, _ := setup(t)
 	for _, p := range []string{"/", "/findings", "/integrations", "/docs/integrations"} {
 		_, body := get(t, u, p)
-		for _, w := range []string{`<footer class="site">`, `href="/docs/integrations"`, "https://docs.opencve.io/",
-			"https://github.com/rha6780/patchline", "Not affiliated with OWASP"} {
+		// One slim row of links into the documentation on GitHub.
+		for _, w := range []string{`<footer class="site">`, "https://github.com/rha6780/patchline/blob/main/docs/README.md",
+			"https://github.com/rha6780/patchline/blob/main/docs/configuration.md", "https://github.com/rha6780/patchline/issues",
+			"Not affiliated with OWASP"} {
 			if !strings.Contains(body, w) {
 				t.Errorf("%s footer: missing %q", p, w)
 			}
@@ -192,7 +194,7 @@ func TestDueDisplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, wants := range map[string][]string{
-		"/":                     {"Overdue", `class="tile alert"`, "KEV", "overdue by 2 days"},
+		"/":                     {"1 overdue", "<details class=\"svc\" open>", "KEV", "overdue by 2 days"},
 		"/findings?due=overdue": {"CVE-2021-44228", "overdue by"},
 		"/findings?due=week":    {"CVE-2021-44228"},
 		"/findings/" + strconv.FormatInt(prod[0].ID, 10): {"CISA KEV", "overdue by", "in CISA KEV", "Due date updated"},
@@ -218,7 +220,7 @@ func TestPreferences(t *testing.T) {
 	rec := httptest.NewRecorder()
 	u.ServeHTTP(rec, req)
 	body := rec.Body.String()
-	for _, want := range []string{`<html lang="ko">`, "열린 Finding", "서비스별 열린 Finding", "조치 필요", "한국어"} {
+	for _, want := range []string{`<html lang="ko">`, "열린 Finding", "서비스 페이지", "동작 방식", "한국어"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("ko via header: missing %q", want)
 		}
