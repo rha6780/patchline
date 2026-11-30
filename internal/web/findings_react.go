@@ -28,7 +28,7 @@ type findingsSelect struct {
 type findingsRow struct {
 	URL, Vulnerability, Aliases, Component, Severity  string
 	ServiceURL, Service, Environment, State, Assignee string
-	Due                                               string
+	StateClass, Due                                   string
 	KEV, Registered, Overdue                          bool
 }
 
@@ -38,11 +38,11 @@ type findingsPreset struct {
 	Active bool
 }
 
-func findingsReactData(l i18n.Lang, q url.Values, list []store.Finding, services, environments, branches []string, presets []preset, active []activeFilter, now time.Time) ([]byte, error) {
+func findingsReactData(l i18n.Lang, q url.Values, list []store.Finding, services, environments, branches []string, presets []preset, active []activeFilter, now time.Time, total int, pager pageLinks, empty emptyFindings) ([]byte, error) {
 	labels := map[string]string{}
 	for _, key := range []string{
 		"findings", "filters", "filter.q", "filter.any", "filter.open_only",
-		"filter.reset", "filter.apply",
+		"filter.reset", "filter.apply", "filter.assignee", "previous_page", "next_page", "pagination",
 		"col.severity", "col.vulnerability", "col.component", "col.service_env",
 		"col.state", "col.due", "unregistered", "empty.findings",
 	} {
@@ -89,6 +89,7 @@ func findingsReactData(l i18n.Lang, q url.Values, list []store.Finding, services
 			ServiceURL: "/services/" + url.PathEscape(f.Service), Service: f.Service,
 			Environment: f.Environment, Registered: f.Registered,
 			State: notify.StateLabel(l, f.State), Assignee: f.Assignee,
+			StateClass: "state-" + strings.ReplaceAll(f.State, "_", "-"),
 		}
 		if f.DueAt != nil && finding.State(f.State).Open() {
 			row.Due = notify.DueText(l, *f.DueAt, now)
@@ -96,21 +97,20 @@ func findingsReactData(l i18n.Lang, q url.Values, list []store.Finding, services
 		}
 		rows = append(rows, row)
 	}
-	countKey := "ui.count"
-	if len(rows) == 500 {
-		countKey = "ui.count_capped"
-	}
 	return json.Marshal(struct {
-		Labels                             map[string]string
-		Query, Repository, Assignee, Count string
-		Open                               bool
-		Selects                            []findingsSelect
-		Rows                               []findingsRow
-		Presets                            []findingsPreset
-		Active                             []activeFilter
+		Labels                                 map[string]string
+		Query, Repository, Component, Assignee string
+		Total                                  int
+		Pager                                  pageLinks
+		Empty                                  emptyFindings
+		Open                                   bool
+		Selects                                []findingsSelect
+		Rows                                   []findingsRow
+		Presets                                []findingsPreset
+		Active                                 []activeFilter
 	}{
 		Labels: labels, Query: q.Get("q"), Repository: q.Get("repository"),
-		Assignee: q.Get("assignee"), Count: l.T(countKey, len(rows)), Open: q.Get("open") == "1",
+		Assignee: q.Get("assignee"), Component: q.Get("component"), Total: total, Pager: pager, Empty: empty, Open: q.Get("open") == "1",
 		Selects: selects, Rows: rows, Presets: links, Active: active,
 	})
 }

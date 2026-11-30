@@ -118,8 +118,8 @@ func TestRiskAcceptanceFlow(t *testing.T) {
 	if rec := post(t, as(person("viewer"), u), findingPath(id)+"/requests", url.Values{"kind": {"risk_acceptance"}, "reason": {"x"}}); rec.Code != http.StatusForbidden {
 		t.Fatalf("viewer request: %d", rec.Code)
 	}
-	if rec := post(t, as(dev, u), findingPath(id)+"/requests", url.Values{"kind": {"risk_acceptance"}, "reason": {" "}}); !strings.Contains(location(rec), "error=reason") {
-		t.Fatalf("empty reason: %s", location(rec))
+	if rec := post(t, as(dev, u), findingPath(id)+"/requests", url.Values{"kind": {"risk_acceptance"}, "reason": {" "}}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Enter a reason") || !strings.Contains(rec.Body.String(), `autofocus aria-invalid="true"`) {
+		t.Fatalf("empty reason: %d", rec.Code)
 	}
 	rec := post(t, as(dev, u), findingPath(id)+"/requests", url.Values{"kind": {"risk_acceptance"}, "reason": {"Only reachable from the VPN;\nWAF blocks the payload."}})
 	if !strings.Contains(location(rec), "notice=requested") {
@@ -181,8 +181,8 @@ func TestDueExtensionAndWithdraw(t *testing.T) {
 	dev := person("dev", auth.ExceptionsRequest)
 	path := findingPath(id) + "/requests"
 
-	if rec := post(t, as(dev, u), path, url.Values{"kind": {"due_extension"}, "reason": {"r"}, "due": {"2020-01-01"}}); !strings.Contains(location(rec), "error=due_earlier") {
-		t.Fatalf("past date: %s", location(rec))
+	if rec := post(t, as(dev, u), path, url.Values{"kind": {"due_extension"}, "reason": {"team needs the vendor fix"}, "due": {"2020-01-01"}}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "The new due date must be later") || !strings.Contains(rec.Body.String(), `value="2020-01-01"`) || !strings.Contains(rec.Body.String(), ">team needs the vendor fix</textarea>") {
+		t.Fatalf("past date: %d", rec.Code)
 	}
 	day := time.Now().AddDate(0, 4, 0).Format("2006-01-02")
 	if rec := post(t, as(dev, u), path, url.Values{"kind": {"due_extension"}, "reason": {"vendor patch"}, "due": {day}}); !strings.Contains(location(rec), "notice=requested") {
@@ -246,8 +246,8 @@ func TestDecisionsOnPatchlineFindings(t *testing.T) {
 			t.Errorf("finding page lacks %q", want)
 		}
 	}
-	if rec := post(t, as(dev, u), path, url.Values{"kind": {"not_affected"}, "reason": {"r"}, "justification": {"because"}}); !strings.Contains(location(rec), "error=justification") {
-		t.Fatalf("bad justification: %s", location(rec))
+	if rec := post(t, as(dev, u), path, url.Values{"kind": {"not_affected"}, "reason": {"still relevant"}, "justification": {"because"}}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Pick a justification.") || !strings.Contains(rec.Body.String(), ">still relevant</textarea>") {
+		t.Fatalf("bad justification: %d", rec.Code)
 	}
 	if rec := post(t, as(dev, u), path, url.Values{"kind": {"not_affected"}, "reason": {"lodash.merge is never called"},
 		"justification": {"code_not_reachable"}}); !strings.Contains(location(rec), "notice=requested") {

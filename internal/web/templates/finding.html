@@ -66,48 +66,37 @@
   </form>
   {{end}}
   {{if can $P "exceptions.request"}}
-  {{if not (index .PendingKinds "due_extension")}}
-  <form class="card form" method="post" action="/findings/{{$f.ID}}/requests">
-    <h3>{{t $L "req.kind.due_extension"}}</h3>
-    <input type="hidden" name="csrf" value="{{$csrf}}">
-    <input type="hidden" name="kind" value="due_extension">
-    <label><span>{{t $L "ui.new_due"}}</span><input type="date" name="due" min="{{.MinDue}}" required></label>
-    <label><span>{{t $L "ui.reason"}}</span><textarea name="reason" maxlength="2000" required placeholder="{{t $L "ui.reason_due_hint"}}"></textarea></label>
-    <div class="row"><button class="btn primary" type="submit">{{t $L "ui.request"}}</button></div>
-  </form>
+  {{range .RequestKinds}}
+  {{$kind := .Kind}}{{$selected := eq $.Draft.Kind $kind}}
+  {{if not (index $.PendingKinds $kind)}}
+  {{if or (eq $kind "due_extension") $.CanDecide}}
+  <details class="card request-type" {{if $selected}}open{{end}}>
+    <summary>{{t $L (print "req.kind." $kind)}}</summary>
+    <form class="form" method="post" action="/findings/{{$f.ID}}/requests">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <input type="hidden" name="kind" value="{{$kind}}">
+      {{if $selected}}<p class="flash bad" role="alert">{{t $L (print "ui.err." $.Draft.Error)}}</p>{{end}}
+      {{if eq $kind "due_extension"}}
+      <label><span>{{t $L "ui.new_due"}}</span><input type="date" name="due" min="{{$.MinDue}}" required {{if $selected}}value="{{$.Draft.Due}}" {{if or (eq $.Draft.Error "due") (eq $.Draft.Error "due_earlier")}}autofocus aria-invalid="true"{{end}}{{end}}></label>
+      {{else if eq $kind "not_affected"}}
+      <label><span>{{t $L "ui.justification"}}</span><select name="justification" required {{if and $selected (eq $.Draft.Error "justification")}}autofocus aria-invalid="true"{{end}}>
+        <option value="">—</option>
+        {{range $.Justifications}}<option value="{{.}}" {{if and $selected (eq . $.Draft.Justification)}}selected{{end}}>{{t $L (print "just." .)}}</option>{{end}}
+      </select></label>
+      {{end}}
+      <label><span>{{t $L "ui.reason"}}</span><textarea name="reason" maxlength="2000" required placeholder="{{t $L .Hint}}" {{if and $selected (eq $.Draft.Error "reason")}}autofocus aria-invalid="true"{{end}}>{{if $selected}}{{$.Draft.Reason}}{{end}}</textarea></label>
+      <div class="row"><button class="btn primary" type="submit">{{t $L "ui.request"}}</button></div>
+    </form>
+  </details>
+  {{else}}
+  <section class="card request-type">
+    <h3>{{t $L (print "req.kind." $kind)}}</h3>
+    <p class="meta">{{t $L "ui.risk_no_dt"}}</p>
+  </section>
   {{end}}
-  {{if not (index .PendingKinds "not_affected")}}
-  <form class="card form" method="post" action="/findings/{{$f.ID}}/requests">
-    <h3>{{t $L "req.kind.not_affected"}}</h3>
-    <input type="hidden" name="csrf" value="{{$csrf}}">
-    <input type="hidden" name="kind" value="not_affected">
-    <label><span>{{t $L "ui.justification"}}</span><select name="justification" required>
-      <option value="">—</option>
-      {{range .Justifications}}<option value="{{.}}">{{t $L (print "just." .)}}</option>{{end}}
-    </select></label>
-    <label><span>{{t $L "ui.reason"}}</span><textarea name="reason" maxlength="2000" required placeholder="{{t $L "ui.reason_na_hint"}}"></textarea></label>
-    <div class="row"><button class="btn primary" type="submit" {{if not .CanDecide}}disabled{{end}}>{{t $L "ui.request"}}</button></div>
-  </form>
   {{end}}
-  {{if not (index .PendingKinds "risk_acceptance")}}
-  <form class="card form" method="post" action="/findings/{{$f.ID}}/requests">
-    <h3>{{t $L "req.kind.risk_acceptance"}}</h3>
-    <input type="hidden" name="csrf" value="{{$csrf}}">
-    <input type="hidden" name="kind" value="risk_acceptance">
-    <label><span>{{t $L "ui.reason"}}</span><textarea name="reason" maxlength="2000" required placeholder="{{t $L "ui.reason_risk_hint"}}"></textarea></label>
-    <div class="row"><button class="btn primary" type="submit" {{if not .CanDecide}}disabled{{end}}>{{t $L "ui.request"}}</button></div>
-  </form>
   {{end}}
-  {{if not (index .PendingKinds "false_positive")}}
-  <form class="card form" method="post" action="/findings/{{$f.ID}}/requests">
-    <h3>{{t $L "req.kind.false_positive"}}</h3>
-    <input type="hidden" name="csrf" value="{{$csrf}}">
-    <input type="hidden" name="kind" value="false_positive">
-    <label><span>{{t $L "ui.reason"}}</span><textarea name="reason" maxlength="2000" required placeholder="{{t $L "ui.reason_fp_hint"}}"></textarea></label>
-    <div class="row"><button class="btn primary" type="submit" {{if not .CanDecide}}disabled{{end}}>{{t $L "ui.request"}}</button></div>
-  </form>
-  {{end}}
-  <p class="meta decision-note">{{if not .CanDecide}}{{t $L "ui.risk_no_dt"}}{{else if .RecordedInTool}}{{t $L "ui.decision_in_dt"}}{{else}}{{t $L "ui.decision_in_patchline"}}{{end}}</p>
+  {{if .CanDecide}}<p class="meta decision-note">{{if .RecordedInTool}}{{t $L "ui.decision_in_dt"}}{{else}}{{t $L "ui.decision_in_patchline"}}{{end}}</p>{{end}}
   {{end}}
 </div>
 {{end}}

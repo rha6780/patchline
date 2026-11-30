@@ -9,11 +9,11 @@
 {{range $s := .Services}}
 <details class="svc"{{if $s.Overdue}} open{{end}}>
   <summary>
-    <span class="svc-name">{{$s.Name}}</span>
+    <a class="svc-name" href="/services/{{pathEscape $s.Name}}">{{$s.Name}}</a>
     {{if $s.Self}}<span class="tag">{{t $L "ui.self_project"}}</span>{{end}}
     {{if not $s.Registered}}<span class="tag warn">{{t $L "ui.not_in_inventory"}}</span>{{end}}
     <span class="svc-counts">
-      {{range $.Severities}}{{$n := count $s.Counts .}}{{if $n}}<span class="pill {{sevClass .}}" title="{{.}}">{{$n}}</span>{{end}}{{end}}
+      {{range $.Severities}}{{$n := count $s.Counts .}}{{if $n}}<span class="pill {{sevClass .}}">{{t $L (print "ui.severity." .)}} {{$n}}</span>{{end}}{{end}}
       {{if $s.Overdue}}<span class="tag late">{{t $L "ui.services.overdue" $s.Overdue}}</span>{{end}}
     </span>
     <span class="svc-total">{{if $s.Open}}{{t $L "ui.services.open" $s.Open}}{{else}}<span class="muted">{{t $L "ui.services.none_open"}}</span>{{end}}</span>
@@ -39,7 +39,7 @@
     </table>
     </div>
     {{else}}<p class="empty">{{t $L "ui.services.none_open_long"}}</p>{{end}}
-    <p class="svc-links">{{if $s.More}}<a href="/findings?open=1&service={{$s.Name}}">{{t $L "ui.services.more" $s.More}}</a> · {{end}}<a href="/services/{{pathEscape $s.Name}}">{{t $L "ui.services.page"}}</a></p>
+    {{if $s.More}}<p class="svc-links"><a href="/findings?open=1&service={{$s.Name}}">{{t $L "ui.services.more" $s.More}}</a></p>{{end}}
   </div>
 </details>
 {{end}}

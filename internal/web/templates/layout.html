@@ -8,7 +8,9 @@
 <link rel="stylesheet" href="/static/style.css">
 {{if .FindingsReact}}
 <link rel="stylesheet" href="/static/react/findings.css">
-<script src="/static/react/findings.js" defer></script>
+<script type="module" src="/static/react/findings.js"></script>
+{{else if .PageReact}}
+<script type="module" src="/static/react/page.js"></script>
 {{end}}
 </head>
 <body>
@@ -38,12 +40,12 @@
       <input type="hidden" name="csrf" value="{{.P.CSRF}}">
       <button class="btn ghost small" type="submit">{{t .L "ui.sign_out"}}</button>
     </form>
-    {{else if and .AuthEnabled (ne .Page "login")}}
+    {{else if and .AuthEnabled (ne .Page "login") (ne .Page "landing")}}
     <a class="btn ghost small" href="/login?next={{.Path}}">{{t .L "ui.sign_in"}}</a>
     {{end}}
   </div>
 </header>
-<main>
+<main data-page="{{.Page}}">
 {{if .Notice}}<p class="flash ok" role="status">{{.Notice}}</p>{{end}}
 {{if .Error}}<p class="flash bad" role="alert">{{.Error}}</p>{{end}}
 {{template "content" .}}
@@ -65,3 +67,15 @@
 </footer>
 </body>
 </html>
+
+{{define "pagination"}}
+<div class="result-pages">
+  <p class="muted">{{.Pager.Summary}}</p>
+  {{if or .Pager.Previous .Pager.Next}}
+  <nav aria-label="{{t .L "ui.pagination"}}">
+    {{if .Pager.Previous}}<a class="btn ghost small" rel="prev" href="{{.Pager.Previous}}">{{t .L "ui.previous_page"}}</a>{{end}}
+    {{if .Pager.Next}}<a class="btn ghost small" rel="next" href="{{.Pager.Next}}">{{t .L "ui.next_page"}}</a>{{end}}
+  </nav>
+  {{end}}
+</div>
+{{end}}

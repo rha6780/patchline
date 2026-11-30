@@ -35,7 +35,7 @@ All three belong to the `storefront` service (`examples/inventory/services.yaml`
 
 ## 3. Look around
 
-Open http://localhost:18080. The demo lets you read without signing in. Sign in as `admin` / `admin` to change things; you will be asked to choose a new password first.
+Open http://localhost:18080 for the product introduction. The demo also lets you open http://localhost:18080/findings without signing in. Sign in as `admin` / `admin` to change things; you will be asked to choose a new password first.
 
 | Where | What |
 |---|---|

@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 )
 
@@ -31,6 +30,7 @@ type ComponentQuery struct {
 	Ecosystem string
 	Package   string // exact, normalized package name
 	Limit     int
+	Offset    int
 }
 
 const componentUseColumns = `
@@ -68,7 +68,8 @@ func (s *Store) SearchComponents(ctx context.Context, q ComponentQuery) ([]Compo
 	if limit <= 0 || limit > 10000 {
 		limit = 5000
 	}
-	query += fmt.Sprintf(" ORDER BY c.package, c.name, c.version, p.service, p.version LIMIT %d", limit)
+	query += " ORDER BY c.package, c.name, c.version, p.service, p.version, c.source, c.project_id, c.purl LIMIT ? OFFSET ?"
+	args = append(args, limit, max(0, q.Offset))
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

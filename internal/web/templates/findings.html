@@ -5,7 +5,7 @@
 <div id="findings-fallback">
 {{end}}
 <div class="page-head">
-  <h1>{{t $L "ui.findings"}} <span class="count-badge">{{len .Findings}}</span></h1>
+  <h1>{{t $L "ui.findings"}} <span class="count-badge">{{.Total}}</span></h1>
 </div>
 
 <nav class="presets" aria-label="{{t $L "ui.filters"}}">
@@ -40,8 +40,9 @@
         <option value="overdue" {{if eq .Due "overdue"}}selected{{end}}>{{t $L "ui.filter.overdue"}}</option>
         <option value="week" {{if eq .Due "week"}}selected{{end}}>{{t $L "ui.filter.week"}}</option>
       </select></label>
+    <label><span>{{t $L "ui.filter.assignee"}}</span><input class="text" name="assignee" value="{{.Filter.Assignee}}"></label>
   </div>
-  {{if .Filter.Assignee}}<input type="hidden" name="assignee" value="{{.Filter.Assignee}}">{{end}}
+  {{if .Filter.ComponentPURL}}<input type="hidden" name="component" value="{{.Filter.ComponentPURL}}">{{end}}
   {{if .Filter.Repository}}<input type="hidden" name="repository" value="{{.Filter.Repository}}">{{end}}
   <div class="filter-actions">
     <label class="toggle"><input type="checkbox" name="open" value="1" {{if .Filter.Open}}checked{{end}}><span>{{t $L "ui.filter.open_only"}}</span></label>
@@ -77,7 +78,9 @@
   </tbody>
 </table>
 </div>
-<p class="muted">{{if eq (len .Findings) 500}}{{t $L "ui.count_capped" (len .Findings)}}{{else}}{{t $L "ui.count" (len .Findings)}}{{end}}</p>
-{{else}}<p class="empty">{{t $L "ui.empty.findings"}}</p>{{end}}
+{{template "pagination" .}}
+{{else}}
+<div class="empty"><p>{{.Empty.Message}}</p><a href="{{.Empty.URL}}">{{.Empty.Action}}</a></div>
+{{end}}
 {{if .FindingsReact}}</div>{{end}}
 {{end}}

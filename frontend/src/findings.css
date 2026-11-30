@@ -1,15 +1,27 @@
-.findings-filter-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--mantine-spacing-sm);
+#findings-react .findings-query {
+  grid-column: span 2;
 }
 
-.findings-query {
-  grid-column: 1 / -1;
+#findings-react .findings-filter-label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .4px;
+  text-transform: uppercase;
 }
 
-.findings-table-scroll {
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--mantine-radius-md);
+#findings-react .findings-select-chevron {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  #findings-react .findings-query {
+    grid-column: 1 / -1;
+  }
+
+  #findings-react .filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

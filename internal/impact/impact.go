@@ -99,6 +99,51 @@ func Search(ctx context.Context, st Store, q Query) ([]store.ComponentUse, error
 	return limit(out, q.Limit), nil
 }
 
+// SearchPage returns a page and the total across all matching snapshots.
+func SearchPage(ctx context.Context, st Store, q Query, page, size int) ([]store.ComponentUse, int, error) {
+	rng, err := ParseConstraint(q.Version)
+	if err != nil {
+		return nil, 0, err
+	}
+	if strings.TrimSpace(q.Text) == "" && q.Ecosystem == "" && q.Version == "" {
+		return nil, 0, nil
+	}
+	const batchSize = 1000
+	size = max(1, size)
+	page = max(1, page)
+	filter := store.ComponentQuery{Text: q.Text, Ecosystem: q.Ecosystem, Limit: batchSize}
+	var selected []store.ComponentUse
+	last := make([]store.ComponentUse, 0, size)
+	total := 0
+	for {
+		uses, err := st.SearchComponents(ctx, filter)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, use := range uses {
+			if q.Version != "" && (use.Version == "" || !rng.Contains(strings.TrimPrefix(use.Version, "v"))) {
+				continue
+			}
+			if total%size == 0 {
+				last = last[:0]
+			}
+			last = append(last, use)
+			if total/size+1 == page {
+				selected = append(selected, use)
+			}
+			total++
+		}
+		if len(uses) < batchSize {
+			break
+		}
+		filter.Offset += len(uses)
+	}
+	if len(selected) == 0 {
+		selected = last
+	}
+	return selected, total, nil
+}
+
 func limit(uses []store.ComponentUse, n int) []store.ComponentUse {
 	if n > 0 && len(uses) > n {
 		return uses[:n]

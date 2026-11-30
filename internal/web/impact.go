@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/rha6780/patchline/internal/finding"
@@ -29,9 +30,10 @@ func (u *UI) components(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := impact.Query{Text: strings.TrimSpace(q.Get("q")), Ecosystem: q.Get("ecosystem"),
-		Version: strings.TrimSpace(q.Get("version")), Limit: 1000}
-	data := map[string]any{"Q": query, "Ecosystems": purl.Ecosystems, "Searched": query.Text != "" || query.Ecosystem != ""}
-	uses, err := impact.Search(r.Context(), u.o.Impact, query)
+		Version: strings.TrimSpace(q.Get("version"))}
+	data := map[string]any{"Q": query, "Ecosystems": purl.Ecosystems, "Searched": query.Text != "" || query.Ecosystem != "" || query.Version != ""}
+	page, _ := strconv.Atoi(q.Get("page"))
+	uses, total, err := impact.SearchPage(r.Context(), u.o.Impact, query, page, findingsPageSize)
 	switch {
 	case errors.Is(err, impact.ErrBadConstraint):
 		data["BadVersion"] = true
@@ -40,12 +42,7 @@ func (u *UI) components(w http.ResponseWriter, r *http.Request) {
 		return
 	default:
 		data["Uses"] = uses
-		data["Capped"] = len(uses) == query.Limit
-		packages := map[string]bool{}
-		for _, use := range uses {
-			packages[use.Ecosystem+"\x00"+use.Package+"\x00"+use.Name] = true
-		}
-		data["Packages"] = len(packages)
+		data["Pager"] = paginate("/components", q, q.Get("page"), total, findingsPageSize, langOf(r))
 	}
 	u.render(w, r, "components", "ui.components", data)
 }

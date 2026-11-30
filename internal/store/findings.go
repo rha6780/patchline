@@ -536,18 +536,18 @@ type FindingFilter struct {
 	// Open limits the result to findings that still need action.
 	Open bool
 	// DueBefore limits the result to open findings due before this time.
-	DueBefore string
-	Limit     int
+	DueBefore     string
+	ComponentPURL string
+	Limit, Offset int
 }
 
-// ListFindings returns findings, most severe and most recent first.
-func (s *Store) ListFindings(ctx context.Context, f FindingFilter) ([]Finding, error) {
+func findingConditions(f FindingFilter) (string, []any) {
 	var where []string
 	var args []any
 	for _, c := range []struct{ col, v string }{
 		{"service", f.Service}, {"environment", f.Environment}, {"state", f.State},
 		{"COALESCE(NULLIF(effective_severity, ''), severity)", f.Severity},
-		{"assignee", f.Assignee}, {"repository", f.Repository},
+		{"assignee", f.Assignee}, {"repository", f.Repository}, {"component_purl", f.ComponentPURL},
 	} {
 		if c.v != "" {
 			where = append(where, c.col+" = ?")
@@ -574,10 +574,24 @@ func (s *Store) ListFindings(ctx context.Context, f FindingFilter) ([]Finding, e
 		where = append(where, "due_at IS NOT NULL AND due_at < ?")
 		args = append(args, f.DueBefore)
 	}
-	q := findingColumns + ` FROM findings`
-	if len(where) > 0 {
-		q += " WHERE " + strings.Join(where, " AND ")
+	if len(where) == 0 {
+		return "", args
 	}
+	return " WHERE " + strings.Join(where, " AND "), args
+}
+
+// CountFindings returns the total matching the filters before pagination.
+func (s *Store) CountFindings(ctx context.Context, f FindingFilter) (int, error) {
+	where, args := findingConditions(f)
+	var count int
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM findings"+where, args...).Scan(&count)
+	return count, err
+}
+
+// ListFindings returns findings, most severe and most recent first.
+func (s *Store) ListFindings(ctx context.Context, f FindingFilter) ([]Finding, error) {
+	where, args := findingConditions(f)
+	q := findingColumns + " FROM findings" + where
 	q += ` ORDER BY CASE COALESCE(NULLIF(effective_severity, ''), severity)
 	           WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
 	           WHEN 'low' THEN 3 WHEN 'info' THEN 4 ELSE 5 END,
@@ -589,7 +603,8 @@ func (s *Store) ListFindings(ctx context.Context, f FindingFilter) ([]Finding, e
 	case limit > 10000:
 		limit = 10000
 	}
-	q += fmt.Sprintf(" LIMIT %d", limit)
+	q += " LIMIT ? OFFSET ?"
+	args = append(args, limit, max(0, f.Offset))
 
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {

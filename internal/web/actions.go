@@ -78,6 +78,14 @@ func (u *UI) request(w http.ResponseWriter, r *http.Request) {
 	in := app.RequestInput{FindingID: id, Kind: r.PostFormValue("kind"), Reason: r.PostFormValue("reason"),
 		Justification: r.PostFormValue("justification"), Due: r.PostFormValue("due")}
 	if _, err := u.app.Request(r.Context(), p, in); err != nil {
+		var validation *app.Error
+		if errors.As(err, &validation) {
+			switch validation.Code {
+			case "reason", "due", "due_earlier", "justification":
+				u.renderFinding(w, r, requestDraft{RequestInput: in, Error: validation.Code})
+				return
+			}
+		}
 		u.refused(w, r, findingPath(id), err)
 		return
 	}

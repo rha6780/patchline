@@ -235,3 +235,27 @@ th .meta.branch { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .svc-body > .meta { margin: 0 0 8px; color: var(--muted); }
 .svc-body .scroll { border-radius: 8px; }
 .svc-links { margin: 8px 0 0; font-size: 13px; }
+
+.landing-intro {
+  padding: clamp(24px, 6vw, 72px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.landing-intro h1 { max-width: 26ch; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.12; }
+.landing-intro p { max-width: 58ch; }
+.landing-intro .btn { margin-top: 8px; }
+.landing-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.landing-features h2 { margin: 0; }
+
+.result-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; }
+.result-pages p, .empty p { margin: 0; }
+.result-pages nav { display: flex; gap: 8px; }
+.request-type summary { font-weight: 600; cursor: pointer; }
+.request-type form { margin-top: 12px; }

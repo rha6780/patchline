@@ -47,6 +47,7 @@ var staticFS embed.FS
 // Store is what the UI reads.
 type Store interface {
 	ListFindings(ctx context.Context, f store.FindingFilter) ([]store.Finding, error)
+	CountFindings(ctx context.Context, f store.FindingFilter) (int, error)
 	GetFinding(ctx context.Context, id int64) (store.Finding, error)
 	FindingEvents(ctx context.Context, findingID int64) ([]store.FindingEvent, error)
 	FindingPullRequests(ctx context.Context, findingID int64) ([]store.PullRequestLink, error)
@@ -156,7 +157,7 @@ func New(o Options) (*UI, error) {
 	if u.app == nil && o.Actions != nil {
 		u.app = &app.Service{Store: appStore{o.Store, o.Actions}, Sources: o.Sources, OnChange: o.OnChange, Now: o.Now}
 	}
-	for _, page := range []string{"home", "findings", "finding", "service", "integrations", "guide", "approvals", "settings", "signedout", "login", "password", "components", "vulnerability"} {
+	for _, page := range []string{"home", "landing", "findings", "finding", "service", "integrations", "guide", "approvals", "settings", "signedout", "login", "password", "components", "vulnerability"} {
 		t, err := template.New("layout.html").Funcs(u.funcs()).ParseFS(templateFS, "templates/layout.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, fmt.Errorf("parse %s template: %w", page, err)
@@ -196,6 +197,10 @@ func New(o Options) (*UI, error) {
 func (u *UI) ServeHTTP(w http.ResponseWriter, r *http.Request) { u.mux.ServeHTTP(w, r) }
 
 func (u *UI) render(w http.ResponseWriter, r *http.Request, page, titleKey string, data map[string]any) {
+	u.renderStatus(w, r, http.StatusOK, page, titleKey, data)
+}
+
+func (u *UI) renderStatus(w http.ResponseWriter, r *http.Request, status int, page, titleKey string, data map[string]any) {
 	l := langOf(r)
 	data["L"] = l
 	data["Langs"] = i18n.Supported
@@ -207,6 +212,10 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, page, titleKey strin
 		data["Title"] = l.T(titleKey)
 	}
 	data["Page"] = page
+	if page != "findings" {
+		_, err := fs.Stat(staticFS, "static/react/page.js")
+		data["PageReact"] = err == nil
+	}
 	data["P"] = auth.FromContext(r.Context())
 	data["AuthEnabled"] = u.o.AuthEnabled
 	data["Writable"] = u.o.Actions != nil
@@ -229,6 +238,7 @@ func (u *UI) render(w http.ResponseWriter, r *http.Request, page, titleKey strin
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Language", string(l))
 	w.Header().Set("Vary", "Accept-Language, Cookie")
+	w.WriteHeader(status)
 	_, _ = w.Write([]byte(buf.String()))
 }
 
@@ -308,6 +318,13 @@ type serviceRow struct {
 // home lists the services, each with its open findings: every inventory
 // service, and unregistered services that have open findings.
 func (u *UI) home(w http.ResponseWriter, r *http.Request) {
+	if u.o.AuthEnabled {
+		w.Header().Set("Cache-Control", "private, no-store")
+		if !auth.FromContext(r.Context()).Authenticated {
+			u.render(w, r, "landing", "ui.landing.title", map[string]any{"Features": []string{"inventory", "priority", "track"}})
+			return
+		}
+	}
 	all, err := u.o.Store.ListFindings(r.Context(), store.FindingFilter{Limit: 10000})
 	if err != nil {
 		u.fail(w, err)
@@ -394,7 +411,7 @@ func sortUrgent(fs []store.Finding, now string) {
 // ---- findings list ----------------------------------------------------
 
 // filterParams are the query parameters the findings page understands.
-var filterParams = []string{"q", "service", "environment", "branch", "repository", "severity", "state", "due", "assignee", "open"}
+var filterParams = []string{"q", "service", "environment", "branch", "repository", "component", "severity", "state", "due", "assignee", "open"}
 
 type preset struct {
 	Key    string // i18n key
@@ -403,9 +420,10 @@ type preset struct {
 }
 
 type activeFilter struct {
-	Label     string
-	Value     string
-	RemoveURL string
+	Label       string
+	Value       string
+	RemoveURL   string
+	RemoveLabel string
 }
 
 // canonical keeps only known, non-empty filter parameters in a stable order.
@@ -431,7 +449,7 @@ func (u *UI) findings(w http.ResponseWriter, r *http.Request) {
 	q := canonical(r.URL.Query())
 	f := store.FindingFilter{
 		Service: q.Get("service"), Environment: q.Get("environment"),
-		State: q.Get("state"), Severity: q.Get("severity"), Assignee: q.Get("assignee"), Open: q.Get("open") == "1", Limit: 500,
+		State: q.Get("state"), Severity: q.Get("severity"), Assignee: q.Get("assignee"), Open: q.Get("open") == "1", Limit: findingsPageSize, ComponentPURL: q.Get("component"),
 		Query: q.Get("q"), Branch: q.Get("branch"), Repository: q.Get("repository"),
 	}
 	due := q.Get("due")
@@ -444,6 +462,13 @@ func (u *UI) findings(w http.ResponseWriter, r *http.Request) {
 		due = ""
 		q.Del("due")
 	}
+	total, err := u.o.Store.CountFindings(r.Context(), f)
+	if err != nil {
+		u.fail(w, err)
+		return
+	}
+	pager := paginate("/findings", q, r.URL.Query().Get("page"), total, findingsPageSize, l)
+	f.Offset = pager.Offset
 	list, err := u.o.Store.ListFindings(r.Context(), f)
 	if err != nil {
 		u.fail(w, err)
@@ -482,8 +507,12 @@ func (u *UI) findings(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, p := range quick {
 		pq, _ := url.ParseQuery(p.query)
-		enc := canonical(pq).Encode()
-		presets = append(presets, preset{Key: p.key, URL: findingsURL(canonical(pq)), Active: enc == current})
+		for _, key := range []string{"q", "service", "environment", "branch", "repository", "component"} {
+			if value := q.Get(key); value != "" {
+				pq.Set(key, value)
+			}
+		}
+		presets = append(presets, preset{Key: p.key, URL: findingsURL(pq), Active: pq.Encode() == current})
 	}
 
 	var active []activeFilter
@@ -503,17 +532,36 @@ func (u *UI) findings(w http.ResponseWriter, r *http.Request) {
 		case "open":
 			label, value = l.T("ui.filter.open_only"), ""
 		}
-		active = append(active, activeFilter{Label: label, Value: value, RemoveURL: findingsURL(rest)})
+		active = append(active, activeFilter{Label: label, Value: value, RemoveURL: findingsURL(rest), RemoveLabel: l.T("ui.remove_filter", label)})
 	}
 
+	empty := emptyFindings{}
+	if len(list) == 0 {
+		switch {
+		case current != "" && current != "open=1":
+			empty = emptyFindings{l.T("ui.empty.findings"), l.T("ui.clear_all"), "/findings"}
+		default:
+			all, err := u.o.Store.CountFindings(r.Context(), store.FindingFilter{})
+			if err != nil {
+				u.fail(w, err)
+				return
+			}
+			if all == 0 {
+				empty = emptyFindings{l.T("ui.empty.findings_start"), l.T("ui.integrations.guide_link"), "/docs/integrations"}
+			} else {
+				empty = emptyFindings{l.T("ui.empty.no_open_closed"), l.T("ui.preset.all"), "/findings"}
+			}
+		}
+	}
 	now := u.o.Now()
 	data := map[string]any{
+		"Pager": pager, "Total": total, "Empty": empty,
 		"Findings": list, "Filter": f, "Severities": severities, "States": states, "Due": due,
 		"Now": store.FormatTime(now), "Presets": presets, "Active": active,
 		"Services": services, "Environments": envs, "Branches": branches,
 	}
 	if _, err := fs.Stat(staticFS, findingsBundle); err == nil {
-		model, err := findingsReactData(l, q, list, services, envs, branches, presets, active, now)
+		model, err := findingsReactData(l, q, list, services, envs, branches, presets, active, now, total, pager, empty)
 		if err != nil {
 			u.fail(w, err)
 			return
@@ -532,7 +580,16 @@ type timelineItem struct {
 	Icon string
 }
 
+type requestDraft struct {
+	app.RequestInput
+	Error string
+}
+
 func (u *UI) finding(w http.ResponseWriter, r *http.Request) {
+	u.renderFinding(w, r, requestDraft{})
+}
+
+func (u *UI) renderFinding(w http.ResponseWriter, r *http.Request, draft requestDraft) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
@@ -576,7 +633,7 @@ func (u *UI) finding(w http.ResponseWriter, r *http.Request) {
 		svc, _ = u.o.Inventory.Service(f.Service)
 	}
 	data := map[string]any{
-		"F": f, "Service": svc, "Timeline": timeline, "PRs": prs, "Links": u.o.Sources.Links(refs), "Sightings": sightings,
+		"F": f, "Draft": draft, "Service": svc, "Timeline": timeline, "PRs": prs, "Links": u.o.Sources.Links(refs), "Sightings": sightings,
 		"Now": store.FormatTime(u.o.Now()),
 	}
 	if u.o.Actions != nil {
@@ -614,8 +671,19 @@ func (u *UI) finding(w http.ResponseWriter, r *http.Request) {
 		data["CanDecide"] = rec.Ready
 		data["RecordedInTool"] = len(rec.Tools) > 0
 		data["Justifications"] = store.Justifications
+		data["RequestKinds"] = []struct{ Kind, Hint string }{
+			{store.RequestDueExtension, "ui.reason_due_hint"}, {store.RequestNotAffected, "ui.reason_na_hint"},
+			{store.RequestRiskAcceptance, "ui.reason_risk_hint"}, {store.RequestFalsePositive, "ui.reason_fp_hint"},
+		}
 	}
-	u.render(w, r, "finding", f.VulnID, data)
+	status := http.StatusOK
+	if draft.Error != "" {
+		status = http.StatusUnprocessableEntity
+		w.Header().Set("Cache-Control", "private, no-store")
+		r = r.Clone(r.Context())
+		r.URL.Path = findingPath(id)
+	}
+	u.renderStatus(w, r, status, "finding", f.VulnID, data)
 }
 
 // ---- service ----------------------------------------------------------

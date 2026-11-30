@@ -66,6 +66,8 @@ type Options struct {
 	Version string
 	// UI, when set, serves every path not handled above (the web pages).
 	UI http.Handler
+	// PublicLanding allows an unauthenticated visitor to open / when a UI is configured.
+	PublicLanding bool
 	// OnInbox is called after a new delivery is stored (to wake the processor).
 	OnInbox func()
 	Logger  *slog.Logger
@@ -105,23 +107,21 @@ func New(o Options) http.Handler {
 		mux.Handle("/", o.UI)
 	}
 	o.Auth.Routes(mux)
+	if o.UI != nil && o.PublicLanding {
+		return securityHeaders(o.Auth.MiddlewareWithLanding(mux))
+	}
 	return securityHeaders(o.Auth.Middleware(mux))
 }
 
-// contentSecurityPolicy fits the UI: server-rendered pages, one stylesheet,
-// forms that post to Patchline only, and no framing (the
-// approve buttons must not be clickable from another site).
+// The UI loads its styles and scripts from Patchline, submits forms to
+// Patchline, and cannot be framed by another site.
 const contentSecurityPolicy = "default-src 'none'; style-src 'self'; img-src 'self' data:; " +
-	"form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+	"script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		policy := contentSecurityPolicy
-		if r.URL.Path == "/findings" {
-			policy += "; script-src 'self'"
-		}
-		h.Set("Content-Security-Policy", policy)
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")

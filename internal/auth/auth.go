@@ -192,6 +192,15 @@ func passwordPaths(path string) bool {
 // Middleware attaches the principal and enforces sign-in, findings.read,
 // the password change of a fresh local admin and the CSRF token on forms.
 func (a *Authenticator) Middleware(next http.Handler) http.Handler {
+	return a.middleware(next, false)
+}
+
+// MiddlewareWithLanding allows a visitor without a session to open the home page.
+func (a *Authenticator) MiddlewareWithLanding(next http.Handler) http.Handler {
+	return a.middleware(next, true)
+}
+
+func (a *Authenticator) middleware(next http.Handler, landing bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if a == nil {
 			p := &Principal{Perms: Set{FindingsRead: true}}
@@ -226,6 +235,10 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		if p == nil {
+			if landing && r.URL.Path == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+				next.ServeHTTP(w, r)
+				return
+			}
 			if a.opts.AllowAnonymous && !unsafe(r.Method) {
 				p = &Principal{Perms: Set{FindingsRead: true}}
 				next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))

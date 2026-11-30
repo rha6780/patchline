@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/rha6780/patchline/internal/finding"
 	"github.com/rha6780/patchline/internal/inventory"
 	"github.com/rha6780/patchline/internal/notify"
+	"github.com/rha6780/patchline/internal/server"
 	"github.com/rha6780/patchline/internal/source"
 	"github.com/rha6780/patchline/internal/source/dependencytrack"
 	"github.com/rha6780/patchline/internal/store"
@@ -220,7 +223,7 @@ func TestPreferences(t *testing.T) {
 	rec := httptest.NewRecorder()
 	u.ServeHTTP(rec, req)
 	body := rec.Body.String()
-	for _, want := range []string{`<html lang="ko">`, "열린 Finding", "서비스 페이지", "동작 방식", "한국어"} {
+	for _, want := range []string{`<html lang="ko">`, "열린 Finding", "치명적", "동작 방식", "한국어"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("ko via header: missing %q", want)
 		}
@@ -282,7 +285,9 @@ func TestFindingsFilters(t *testing.T) {
 	u, _ := setup(t)
 	_, body := get(t, u, "/findings?open=1&service=storefront&bogus=1")
 	for _, want := range []string{
-		`<a class="chip" href="/findings?open=1" >Open</a>`,       // preset not active: extra filter applied
+		`<a class="chip" href="/findings?open=1&amp;service=storefront" aria-current="true">Open</a>`,
+		`href="/findings?due=overdue&amp;service=storefront"`,
+		`name="assignee"`,
 		`<option value="storefront" selected>storefront</option>`, // service select from facets
 		`<option value="stray-app" >stray-app</option>`,           // other services listed
 		`<option value="prod" >prod</option>`,                     // environments listed
@@ -485,5 +490,78 @@ func TestNotificationRouting(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("settings page lacks %q", want)
 		}
+	}
+}
+
+func TestPublicLandingKeepsServiceInventoryPrivate(t *testing.T) {
+	ui, st := setup(t)
+	ui.o.AuthEnabled = true
+
+	for _, allowAnonymous := range []bool{false, true} {
+		authn, err := auth.New(context.Background(), auth.Options{LocalAdmin: true, AllowAnonymous: allowAnonymous},
+			auth.DefaultPolicy(), st, ui.o.Logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		handler := server.New(server.Options{Auth: authn, UI: ui, PublicLanding: true})
+		code, body := get(t, handler, "/")
+		if code != http.StatusOK || !strings.Contains(body, "Track vulnerabilities across your services") ||
+			!strings.Contains(body, "href=\"/login?next=%2F\"") || strings.Contains(body, "storefront") ||
+			strings.Contains(body, "CVE-2021-44228") {
+			t.Fatalf("unexpected landing response with anonymous reads %t: %d", allowAnonymous, code)
+		}
+	}
+	code, body := get(t, as(person("operator"), ui), "/")
+	if code != http.StatusOK || !strings.Contains(body, "storefront") || strings.Contains(body, "landing-intro") {
+		t.Fatalf("signed-in homepage did not show service inventory: %d", code)
+	}
+}
+
+func TestComponentFindingLinkUsesExactPURL(t *testing.T) {
+	u, st := impactUI(t)
+	const purl = "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"
+	for _, observation := range []finding.Observation{
+		{Service: "storefront", Environment: "main", ComponentRef: purl, VulnID: "MATCHING-PACKAGE", Severity: finding.SeverityHigh},
+		{Service: "storefront", Environment: "main", ComponentRef: purl + "-other", VulnID: "OTHER-PACKAGE", Severity: finding.SeverityHigh},
+	} {
+		if _, _, err := st.UpsertFinding(context.Background(), observation, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, body := get(t, u, "/components?q=log4j")
+	link := regexp.MustCompile(`href="(/findings\?[^"]+)"`).FindAllStringSubmatch(body, -1)
+	for _, match := range link {
+		target := html.UnescapeString(match[1])
+		parsed, err := url.Parse(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if parsed.Query().Get("component") != purl {
+			continue
+		}
+		_, results := get(t, u, target)
+		if !strings.Contains(results, "MATCHING-PACKAGE") || strings.Contains(results, "OTHER-PACKAGE") {
+			t.Fatal("component link did not keep the version filter")
+		}
+		return
+	}
+	t.Fatal("component results have no version-specific findings link")
+}
+
+func TestFindingsPaginationPreservesScope(t *testing.T) {
+	u, st := setup(t)
+	for i := range findingsPageSize + 1 {
+		obs := finding.Observation{Service: "paging-test", Environment: "test", ComponentRef: "pkg:npm/demo@1.0.0",
+			VulnID: "PAGING-" + strconv.Itoa(i), Severity: finding.SeverityHigh}
+		if _, _, err := st.UpsertFinding(context.Background(), obs, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, first := get(t, u, "/findings?service=paging-test")
+	_, last := get(t, u, "/findings?service=paging-test&page=2")
+	if !strings.Contains(first, `rel="next" href="/findings?page=2&amp;service=paging-test"`) ||
+		!strings.Contains(last, `rel="prev" href="/findings?service=paging-test"`) ||
+		!strings.Contains(last, "Showing 101–101 of 101") {
+		t.Fatal("pagination did not preserve the service or show the total")
 	}
 }

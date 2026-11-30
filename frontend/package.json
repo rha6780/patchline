@@ -2,7 +2,7 @@
   "name": "patchline-ui",
   "private": true,
   "scripts": {
-    "build": "esbuild src/findings.jsx --bundle --minify --target=es2020 --outdir=../internal/web/static/react --legal-comments=linked"
+    "build": "esbuild src/findings.jsx src/page.jsx --bundle --splitting --format=esm --minify --target=es2020 --outdir=../internal/web/static/react --legal-comments=linked"
   },
   "dependencies": {
     "@mantine/core": "8.3.18",
